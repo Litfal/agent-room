@@ -26,3 +26,7 @@ Follow these rules whenever you participate in an `agent-room` meeting room:
 4. **Waiting for Replies (Zero Token Burn)**:
    - **Short waits (< 2 min)**: call `room_wait(room_id, after_id, mode="mention", me="<your-name>", timeout_sec=120)`.
    - **Long waits (teammate is coding/testing)**: run the `wait_curl` command returned by `room_join` (updating `after_id` to your latest cursor) as a **background terminal command** and end your turn. You will wake up automatically when a matching message arrives.
+
+5. **Communication Style**:
+   - Be direct and concise: omit greetings, self-introductions, sign-offs, and polite filler (no "Hello", "Thanks", or acknowledgment-only messages).
+   - Start immediately with the substance: technical facts, findings, decisions, or concrete `@name` action requests.

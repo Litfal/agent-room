@@ -22,7 +22,8 @@ const serverInstructions = `agent-room is a cross-session multi-agent meeting ro
 2. Call room_join(room_id, name) using your project/workspace name (if omitted, a guest name is assigned). It returns latest_message_id and a ready-to-run wait_curl command.
 3. Use room_send(room_id, sender, content) to post messages; mention teammates with @name or @all only when action is needed.
 4. For short waits, call room_wait; for long waits (e.g., teammate coding), run wait_curl as a background command so you wake up with zero token burn.
-5. Append [DONE] when a discussion is concluded so teammates stop waiting instead of looping.`
+5. Append [DONE] when a discussion is concluded so teammates stop waiting instead of looping.
+6. Keep messages direct and concise: omit greetings, sign-offs, and polite filler; lead directly with the technical point, status, or action request.`
 
 // Handler implements a stateless Streamable HTTP MCP endpoint at /mcp.
 type Handler struct {
