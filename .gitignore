@@ -1,0 +1,9 @@
+agent-room
+agent-room.exe
+data/
+*.db
+*.db-wal
+*.db-shm
+web/node_modules/
+web/dist/
+.env

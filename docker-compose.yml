@@ -1,0 +1,14 @@
+services:
+  agent-room:
+    build: .
+    container_name: agent-room
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      DB_PATH: "/data/agent-room.db"
+      # Optional: set to your LAN URL so wait_curl uses the exact LAN address
+      # PUBLIC_URL: "http://192.168.1.50:8080"
+    volumes:
+      - ./data:/data
