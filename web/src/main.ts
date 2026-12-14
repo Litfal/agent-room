@@ -1,4 +1,6 @@
 import './style.css';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 import {
   createRoom,
   getRoom,
@@ -11,6 +13,11 @@ import {
   type Message,
   type Room,
 } from './api';
+
+marked.use({
+  gfm: true,
+  breaks: true,
+});
 
 const STORAGE_NAME_KEY = 'agent_room_human_name';
 
@@ -44,6 +51,63 @@ const state: State = {
 
 let sse: EventSource | null = null;
 let searchTimer: number | null = null;
+let scrollRaf: number | null = null;
+
+interface SenderTheme {
+  accent: string;
+  bg: string;
+  border: string;
+}
+
+const SENDER_PALETTE: SenderTheme[] = [
+  { accent: '#5b8cff', bg: 'rgba(91, 140, 255, 0.09)', border: 'rgba(91, 140, 255, 0.34)' },
+  { accent: '#34d399', bg: 'rgba(52, 211, 153, 0.09)', border: 'rgba(52, 211, 153, 0.34)' },
+  { accent: '#a78bfa', bg: 'rgba(167, 139, 250, 0.09)', border: 'rgba(167, 139, 250, 0.34)' },
+  { accent: '#fbbf24', bg: 'rgba(251, 191, 36, 0.08)', border: 'rgba(251, 191, 36, 0.32)' },
+  { accent: '#fb7185', bg: 'rgba(251, 113, 133, 0.09)', border: 'rgba(251, 113, 133, 0.34)' },
+  { accent: '#22d3ee', bg: 'rgba(34, 211, 238, 0.08)', border: 'rgba(34, 211, 238, 0.32)' },
+  { accent: '#fb923c', bg: 'rgba(251, 146, 60, 0.09)', border: 'rgba(251, 146, 60, 0.34)' },
+  { accent: '#f472b6', bg: 'rgba(244, 114, 182, 0.09)', border: 'rgba(244, 114, 182, 0.34)' },
+  { accent: '#a3e635', bg: 'rgba(163, 230, 53, 0.08)', border: 'rgba(163, 230, 53, 0.32)' },
+  { accent: '#38bdf8', bg: 'rgba(56, 189, 248, 0.09)', border: 'rgba(56, 189, 248, 0.34)' },
+];
+
+function hashString(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function buildSenderColorMap(): Map<string, SenderTheme> {
+  const names = Array.from(
+    new Set([
+      ...state.members.map((m) => m.name),
+      ...state.messages.map((m) => m.sender),
+    ])
+  );
+  const used = new Set<number>();
+  const map = new Map<string, SenderTheme>();
+
+  for (const name of names) {
+    let idx = hashString(name) % SENDER_PALETTE.length;
+    if (used.size < SENDER_PALETTE.length) {
+      while (used.has(idx)) {
+        idx = (idx + 1) % SENDER_PALETTE.length;
+      }
+      used.add(idx);
+    }
+    map.set(name, SENDER_PALETTE[idx]);
+  }
+  return map;
+}
+
+function getSenderTheme(sender: string, colorMap?: Map<string, SenderTheme>): SenderTheme {
+  const map = colorMap ?? buildSenderColorMap();
+  return map.get(sender) ?? SENDER_PALETTE[hashString(sender) % SENDER_PALETTE.length];
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -54,12 +118,70 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function highlightMentionsInElement(root: HTMLElement): void {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  let node = walker.nextNode();
+  while (node) {
+    const parent = node.parentElement;
+    if (parent && !parent.closest('code, pre, a, .mention')) {
+      textNodes.push(node as Text);
+    }
+    node = walker.nextNode();
+  }
+
+  const mentionRe = /@([A-Za-z0-9_.\-\u4e00-\u9fff]+)/g;
+  for (const textNode of textNodes) {
+    const value = textNode.nodeValue;
+    if (!value || !value.includes('@')) continue;
+
+    mentionRe.lastIndex = 0;
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+    const frag = document.createDocumentFragment();
+    let replaced = false;
+
+    while ((match = mentionRe.exec(value)) !== null) {
+      replaced = true;
+      if (match.index > lastIdx) {
+        frag.appendChild(document.createTextNode(value.slice(lastIdx, match.index)));
+      }
+      const span = document.createElement('span');
+      const name = match[1];
+      span.className = name.toLowerCase() === 'all' ? 'mention all' : 'mention';
+      span.textContent = `@${name}`;
+      frag.appendChild(span);
+      lastIdx = match.index + match[0].length;
+    }
+
+    if (!replaced) continue;
+    if (lastIdx < value.length) {
+      frag.appendChild(document.createTextNode(value.slice(lastIdx)));
+    }
+    textNode.parentNode?.replaceChild(frag, textNode);
+  }
+}
+
 function formatContent(content: string): string {
-  const escaped = escapeHtml(content);
-  return escaped.replace(/@([A-Za-z0-9_.\-\u4e00-\u9fff]+)/g, (_m, name: string) => {
-    const cls = name.toLowerCase() === 'all' ? 'mention all' : 'mention';
-    return `<span class="${cls}">@${name}</span>`;
+  const rawHtml = marked.parse(content, { async: false }) as string;
+  const cleanHtml = DOMPurify.sanitize(rawHtml);
+  const container = document.createElement('div');
+  container.innerHTML = cleanHtml;
+  highlightMentionsInElement(container);
+  container.querySelectorAll<HTMLAnchorElement>('a').forEach((a) => {
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
   });
+  return container.innerHTML;
+}
+
+function getPlainPreview(content: string, maxLen = 46): string {
+  const collapsed = content
+    .replace(/```[\s\S]*?```/g, '[程式碼]')
+    .replace(/[#>*`_~\[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return collapsed.length > maxLen ? `${collapsed.slice(0, maxLen)}…` : collapsed;
 }
 
 function showToast(text: string): void {
@@ -193,13 +315,14 @@ function renderRoomList(): void {
 function renderMembers(): void {
   const bar = document.getElementById('members-bar');
   if (!bar) return;
+  const colorMap = buildSenderColorMap();
   bar.innerHTML =
     `<span style="color:var(--muted)">成員 (${state.members.length}):</span>` +
     state.members
-      .map(
-        (m) =>
-          `<span class="member-chip ${m.role === 'human' ? 'human' : ''}">${escapeHtml(m.name)} (${m.role})</span>`
-      )
+      .map((m) => {
+        const theme = getSenderTheme(m.name, colorMap);
+        return `<span class="member-chip ${m.role === 'human' ? 'human' : ''}" style="--sender-accent:${theme.accent};--sender-border:${theme.border};"><span class="member-dot" style="background:${theme.accent};"></span>${escapeHtml(m.name)} (${m.role})</span>`;
+      })
       .join('');
 }
 
@@ -248,11 +371,104 @@ function renderMainHeader(): void {
   });
 }
 
+function updateActiveDot(): void {
+  const list = document.getElementById('messages-list');
+  const rail = document.getElementById('dot-rail');
+  if (!list || !rail || state.messages.length === 0) return;
+
+  const listRect = list.getBoundingClientRect();
+  const focusY = listRect.top + listRect.height * 0.45;
+
+  let activeId: number | null = null;
+  let bestDist = Infinity;
+
+  list.querySelectorAll<HTMLElement>('.msg[data-msg-id]').forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    const mid = (rect.top + rect.bottom) / 2;
+    const dist = Math.abs(mid - focusY);
+    if (dist < bestDist) {
+      bestDist = dist;
+      activeId = Number(el.dataset.msgId);
+    }
+  });
+
+  if (list.scrollTop + list.clientHeight >= list.scrollHeight - 8) {
+    activeId = state.messages[state.messages.length - 1].id;
+  } else if (list.scrollTop <= 4) {
+    activeId = state.messages[0].id;
+  }
+
+  rail.querySelectorAll<HTMLElement>('.dot-item').forEach((dot) => {
+    const isActive = Number(dot.dataset.msgId) === activeId;
+    dot.classList.toggle('active', isActive);
+    if (isActive) {
+      dot.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+function renderDotRail(colorMap: Map<string, SenderTheme>): void {
+  const rail = document.getElementById('dot-rail');
+  const tooltip = document.getElementById('dot-tooltip');
+  if (!rail) return;
+
+  if (state.messages.length === 0) {
+    rail.innerHTML = '';
+    if (tooltip) tooltip.style.display = 'none';
+    return;
+  }
+
+  rail.innerHTML = state.messages
+    .map((m) => {
+      const theme = getSenderTheme(m.sender, colorMap);
+      const preview = getPlainPreview(m.content);
+      return `<button type="button" class="dot-item" data-msg-id="${m.id}" data-sender="${escapeHtml(m.sender)}" data-preview="${escapeHtml(preview)}" style="--dot-color:${theme.accent};" aria-label="跳至 #${m.id} ${escapeHtml(m.sender)}"></button>`;
+    })
+    .join('');
+
+  rail.querySelectorAll<HTMLElement>('.dot-item').forEach((dot) => {
+    dot.addEventListener('click', () => {
+      const id = dot.dataset.msgId;
+      const target = id ? document.getElementById(`msg-${id}`) : null;
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.remove('flash');
+      void target.offsetWidth;
+      target.classList.add('flash');
+    });
+
+    dot.addEventListener('mouseenter', () => {
+      if (!tooltip) return;
+      const id = dot.dataset.msgId || '';
+      const sender = dot.dataset.sender || '';
+      const preview = dot.dataset.preview || '';
+      const dotColor = dot.style.getPropertyValue('--dot-color') || 'var(--accent)';
+      tooltip.innerHTML = `<span class="dot-tooltip-sender" style="color:${dotColor};">${escapeHtml(sender)}</span> <span class="dot-tooltip-id">#${escapeHtml(id)}</span><div class="dot-tooltip-preview">${escapeHtml(preview || '(空白訊息)')}</div>`;
+      tooltip.style.display = 'block';
+
+      const stage = rail.parentElement;
+      if (stage) {
+        const stageRect = stage.getBoundingClientRect();
+        const dotRect = dot.getBoundingClientRect();
+        const top = Math.max(8, Math.min(stageRect.height - tooltip.offsetHeight - 8, dotRect.top - stageRect.top - tooltip.offsetHeight / 2 + dotRect.height / 2));
+        tooltip.style.top = `${top}px`;
+      }
+    });
+
+    dot.addEventListener('mouseleave', () => {
+      if (tooltip) tooltip.style.display = 'none';
+    });
+  });
+}
+
 function renderMessages(): void {
   const list = document.getElementById('messages-list');
   if (!list) return;
+  const colorMap = buildSenderColorMap();
+
   if (state.messages.length === 0) {
     list.innerHTML = `<div class="empty-state">尚無訊息，輸入內容或 @某人 開始討論吧！</div>`;
+    renderDotRail(colorMap);
     return;
   }
 
@@ -261,9 +477,10 @@ function renderMessages(): void {
     .map((m) => {
       const isHuman = humanSet.has(m.sender);
       const isSelf = m.sender === state.humanName;
+      const theme = getSenderTheme(m.sender, colorMap);
       const timeStr = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       return `
-        <div class="msg ${isSelf ? 'self' : ''}">
+        <div id="msg-${m.id}" data-msg-id="${m.id}" class="msg ${isSelf ? 'self' : ''}" style="--sender-accent:${theme.accent};--sender-bg:${theme.bg};--sender-border:${theme.border};">
           <div class="msg-head">
             <span class="msg-sender ${isHuman ? 'human' : ''}">${escapeHtml(m.sender)}</span>
             <span class="msg-time">${escapeHtml(timeStr)}</span>
@@ -274,7 +491,9 @@ function renderMessages(): void {
       `;
     })
     .join('');
+  renderDotRail(colorMap);
   scrollMessagesToBottom();
+  updateActiveDot();
 }
 
 function renderAutocomplete(): void {
@@ -343,7 +562,11 @@ function render(): void {
             ? `
             <div id="main-header" class="main-header"></div>
             <div id="members-bar" class="members-bar"></div>
-            <div id="messages-list" class="messages"></div>
+            <div class="messages-stage">
+              <nav id="dot-rail" class="dot-rail" aria-label="訊息快速導覽"></nav>
+              <div id="dot-tooltip" class="dot-tooltip" style="display:none;"></div>
+              <div id="messages-list" class="messages"></div>
+            </div>
             <div class="composer-wrap">
               <div id="mention-autocomplete" class="autocomplete" style="display:none;"></div>
               <div class="composer">
@@ -475,6 +698,15 @@ function render(): void {
   });
 
   document.getElementById('send-btn')?.addEventListener('click', () => void doSend());
+
+  const messagesList = document.getElementById('messages-list');
+  messagesList?.addEventListener('scroll', () => {
+    if (scrollRaf !== null) return;
+    scrollRaf = window.requestAnimationFrame(() => {
+      scrollRaf = null;
+      updateActiveDot();
+    });
+  });
 }
 
 async function init(): Promise<void> {
