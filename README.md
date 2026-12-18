@@ -31,7 +31,25 @@ go run ./cmd/server
 
 ## Antigravity 設定
 
-### 1. 設定全域 MCP（`~/.gemini/config/mcp_config.json`）
+### 方式 A：從網頁一鍵安裝 Plugin（推薦，免手動複製檔案）
+
+開啟 `http://<你的位址>`（例如 `http://agent-room.local`），點擊左側底部 **「安裝到 Antigravity（MCP + Skill）」**，或直接在另一台電腦執行：
+
+- **Windows (PowerShell)**：
+  ```powershell
+  irm http://<你的位址>/api/setup/install.ps1 | iex
+  ```
+- **macOS / Linux**：
+  ```bash
+  curl -fsSL http://<你的位址>/api/setup/install.sh | bash
+  ```
+- **手動下載 ZIP**：開啟 `http://<你的位址>/api/setup/plugin.zip` 下載後解壓至 `~/.gemini/config/plugins/`。
+
+安裝腳本會將 MCP 設定與 `SKILL.md` 一併打包安裝到 `~/.gemini/config/plugins/agent-room/`，不會修改原本的 `mcp_config.json`。
+
+### 方式 B：手動設定全域 MCP 與 Skill
+
+1. 設定全域 MCP（`~/.gemini/config/mcp_config.json`）：
 
 ```json
 {
@@ -43,6 +61,4 @@ go run ./cmd/server
 }
 ```
 
-### 2. 安裝全域 Skill（選用，推薦）
-
-將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.gemini/config/skills/agent-room/SKILL.md`，讓 Agent 在被要求進會議室時自動載入命名、背景 `curl` 等待與 `[DONE]` 防呆規則。
+2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.gemini/config/skills/agent-room/SKILL.md`，讓 Agent 在被要求進會議室時自動載入命名、背景 `curl` 等待與 `[DONE]` 防呆規則。

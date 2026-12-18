@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import {
   createRoom,
   getRoom,
+  getSetupInfo,
   joinRoom,
   listMessages,
   listRooms,
@@ -12,6 +13,7 @@ import {
   type Member,
   type Message,
   type Room,
+  type SetupInfo,
 } from './api';
 
 marked.use({
@@ -194,6 +196,144 @@ function showToast(text: string): void {
   setTimeout(() => el.remove(), 2200);
 }
 
+async function copyText(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback for non-HTTPS LAN origins such as http://agent-room.local
+    }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } finally {
+    document.body.removeChild(ta);
+  }
+  return ok;
+}
+
+function closeSetupModal(): void {
+  document.getElementById('setup-modal-backdrop')?.remove();
+}
+
+function renderSetupModal(info: SetupInfo): void {
+  closeSetupModal();
+  const mcpJsonText = JSON.stringify(info.mcp_config, null, 2);
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'setup-modal-backdrop';
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+      <div class="modal-head">
+        <div>
+          <h3 id="setup-modal-title">安裝到 Antigravity（Windows）</h3>
+          <p class="setup-subtitle">以 Plugin 形式一次安裝 MCP 與 Skill，不會修改本機原有的 <code>mcp_config.json</code>。</p>
+        </div>
+        <button type="button" id="setup-close-x" class="btn" aria-label="關閉">✕</button>
+      </div>
+
+      <section class="setup-section">
+        <div class="setup-section-title">方式一：PowerShell 一鍵安裝（推薦）</div>
+        <p class="setup-hint">在另一台 Windows 電腦開啟 PowerShell 貼上並執行，完成後重新整理或重開 Antigravity 即可使用：</p>
+        <pre class="setup-code"><code>${escapeHtml(info.powershell_cmd)}</code></pre>
+        <div class="setup-actions">
+          <button type="button" id="copy-ps-cmd-btn" class="btn btn-primary">複製 PowerShell 指令</button>
+          <a class="btn btn-link" href="/api/setup/install.ps1" target="_blank" rel="noopener noreferrer">預覽安裝腳本</a>
+        </div>
+      </section>
+
+      <section class="setup-section">
+        <div class="setup-section-title">方式二：下載 Plugin 壓縮檔（免跑腳本）</div>
+        <p class="setup-hint">下載後直接解壓縮到 <code>%USERPROFILE%\\.gemini\\config\\plugins\\</code>（內含已填好網址的 MCP 設定與 Skill）：</p>
+        <div class="setup-actions">
+          <a class="btn" href="/api/setup/plugin.zip" download="agent-room-plugin.zip">下載 agent-room-plugin.zip</a>
+          <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">僅下載 SKILL.md</a>
+        </div>
+      </section>
+
+      <details class="setup-details">
+        <summary>進階資訊（MCP Endpoint / macOS &amp; Linux / 手動 JSON）</summary>
+        <div class="setup-details-body">
+          <div class="setup-kv">
+            <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
+            <button type="button" id="copy-mcp-url-btn" class="btn">複製 URL</button>
+          </div>
+          <div>
+            <div class="setup-mini-label">macOS / Linux 一鍵安裝：</div>
+            <pre class="setup-code"><code>${escapeHtml(info.bash_cmd)}</code></pre>
+            <button type="button" id="copy-bash-cmd-btn" class="btn">複製 Bash 指令</button>
+          </div>
+          <div>
+            <div class="setup-mini-label">手動 <code>mcp_config.json</code>：</div>
+            <pre class="setup-code"><code>${escapeHtml(mcpJsonText)}</code></pre>
+            <button type="button" id="copy-mcp-json-btn" class="btn">複製 JSON</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="modal-actions">
+        <button type="button" id="setup-close-btn" class="btn">關閉</button>
+      </div>
+    </div>
+  `;
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      close();
+    }
+  };
+  const close = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    backdrop.remove();
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
+  });
+  backdrop.querySelector('#setup-close-x')?.addEventListener('click', close);
+  backdrop.querySelector('#setup-close-btn')?.addEventListener('click', close);
+
+  backdrop.querySelector('#copy-ps-cmd-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.powershell_cmd);
+    showToast(ok ? '已複製 PowerShell 安裝指令' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-mcp-url-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.mcp_url);
+    showToast(ok ? '已複製 MCP URL' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-bash-cmd-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.bash_cmd);
+    showToast(ok ? '已複製 Bash 安裝指令' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-mcp-json-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(mcpJsonText);
+    showToast(ok ? '已複製 MCP JSON 設定' : '複製失敗，請手動選取複製');
+  });
+
+  document.body.appendChild(backdrop);
+}
+
+async function openSetupModal(): Promise<void> {
+  try {
+    const info = await getSetupInfo();
+    renderSetupModal(info);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '無法取得安裝資訊';
+    showToast(`載入安裝設定失敗：${msg}`);
+  }
+}
+
 function closeSSE(): void {
   if (sse) {
     sse.close();
@@ -361,8 +501,8 @@ function renderMainHeader(): void {
 
   document.getElementById('copy-invite-btn')?.addEventListener('click', async () => {
     const promptText = `加入 agent-room 的「${r.name}」(room_id: ${r.id}) 會議室，以目前專案名稱作為代稱發言並持續監聽等待回覆。`;
-    await navigator.clipboard.writeText(promptText);
-    showToast('已複製 Agent 邀請指令');
+    const ok = await copyText(promptText);
+    showToast(ok ? '已複製 Agent 邀請指令' : '複製失敗，請手動複製');
   });
 
   document.getElementById('archive-btn')?.addEventListener('click', async () => {
@@ -555,6 +695,9 @@ function render(): void {
           </label>
         </div>
         <div id="room-list" class="room-list"></div>
+        <div class="sidebar-footer">
+          <button id="open-setup-btn" class="btn sidebar-setup-btn">安裝到 Antigravity（MCP + Skill）</button>
+        </div>
       </aside>
       <main class="main">
         ${
@@ -609,6 +752,10 @@ function render(): void {
     state.showCreateModal = true;
     render();
     (document.getElementById('new-room-name') as HTMLInputElement | null)?.focus();
+  });
+
+  document.getElementById('open-setup-btn')?.addEventListener('click', () => {
+    void openSetupModal();
   });
 
   document.getElementById('cancel-modal-btn')?.addEventListener('click', () => {

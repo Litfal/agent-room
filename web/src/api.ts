@@ -22,6 +22,21 @@ export interface Message {
   created_at: string;
 }
 
+export interface SetupInfo {
+  base_url: string;
+  mcp_url: string;
+  plugin_name: string;
+  install_ps1_url: string;
+  install_sh_url: string;
+  plugin_zip_url: string;
+  skill_url: string;
+  powershell_cmd: string;
+  bash_cmd: string;
+  mcp_config: {
+    mcpServers: Record<string, { url: string }>;
+  };
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
@@ -81,4 +96,8 @@ export async function sendMessage(id: string, sender: string, content: string): 
     body: JSON.stringify({ sender, content }),
   });
   return data.message;
+}
+
+export async function getSetupInfo(): Promise<SetupInfo> {
+  return request<SetupInfo>('/api/setup/info');
 }

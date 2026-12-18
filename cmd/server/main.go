@@ -43,7 +43,7 @@ func main() {
 
 	h := hub.New()
 	mux := http.NewServeMux()
-	api.NewHandler(st, h).Register(mux)
+	api.NewHandler(st, h).WithPublicURL(publicURL).Register(mux)
 	mcp.NewHandler(st, h, publicURL).Register(mux)
 
 	if info, err := os.Stat(staticDir); err == nil && info.IsDir() {

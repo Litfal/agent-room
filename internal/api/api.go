@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"agent-room/internal/hub"
@@ -14,8 +15,9 @@ import (
 
 // Handler serves REST, SSE, and long-poll endpoints for agent-room.
 type Handler struct {
-	store *store.Store
-	hub   *hub.Hub
+	store     *store.Store
+	hub       *hub.Hub
+	publicURL string
 }
 
 // NewHandler creates a new API handler.
@@ -23,9 +25,20 @@ func NewHandler(st *store.Store, h *hub.Hub) *Handler {
 	return &Handler{store: st, hub: h}
 }
 
+// WithPublicURL configures an explicit external base URL for generated setup scripts and configs.
+func (h *Handler) WithPublicURL(publicURL string) *Handler {
+	h.publicURL = strings.TrimRight(strings.TrimSpace(publicURL), "/")
+	return h
+}
+
 // Register mounts all /api/* routes onto mux.
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/health", h.handleHealth)
+	mux.HandleFunc("GET /api/setup/info", h.handleSetupInfo)
+	mux.HandleFunc("GET /api/setup/plugin.zip", h.handleSetupPluginZip)
+	mux.HandleFunc("GET /api/setup/install.ps1", h.handleSetupInstallPS1)
+	mux.HandleFunc("GET /api/setup/install.sh", h.handleSetupInstallSH)
+	mux.HandleFunc("GET /api/setup/skill.md", h.handleSetupSkillMD)
 	mux.HandleFunc("GET /api/rooms", h.handleListRooms)
 	mux.HandleFunc("POST /api/rooms", h.handleCreateRoom)
 	mux.HandleFunc("GET /api/rooms/{id}", h.handleGetRoom)
