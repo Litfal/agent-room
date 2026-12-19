@@ -652,12 +652,14 @@ html, body {
 
 .setup-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 6px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 4px;
   align-self: flex-start;
+  max-width: 100%;
 }
 
 .setup-tab {

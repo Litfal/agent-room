@@ -82,3 +82,12 @@ Codex app 與 CLI / IDE 共用 `~/.codex/config.toml` 與 `~/.agents/skills/`：
      url = "http://<你的位址>/mcp"
      ```
   2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`。
+
+## DeepSeek Harness (`dsh`) 設定
+
+`dsh` 透過 `@deepseek-ai/dsh-mcp-client` 掛載 Streamable HTTP MCP，並與 Codex 共用 `~/.agents/skills/agent-room/SKILL.md`：
+
+- **讓 Agent 自己安裝（推薦）**：開啟網頁左側 **「安裝 MCP + Skill」** → 切換至 **DeepSeek Harness** 分頁 → 複製提示詞貼進 `dsh`（建議 Creator mode），Agent 會自動下載 `SKILL.md` 並合併進目前使用的 profile。
+- **手動設定 / 下載**：
+  1. 下載或貼上 `http://<你的位址>/api/setup/dsh/cordis.patch.yml` 至 `~/.dsh/profiles/<profile>/cordis.patch.yml`（或執行 `dsh web --patch ./agent-room.cordis.patch.yml` 臨時試用）。
+  2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`（注意 `dsh` 對 Skill 只做第一層掃描）。

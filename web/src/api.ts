@@ -41,6 +41,9 @@ export interface SetupInfo {
   codex_bash_cmd: string;
   codex_cli_cmd: string;
   codex_mcp_toml: string;
+  dsh_patch_url: string;
+  dsh_mcp_yaml: string;
+  dsh_agent_prompt: string;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {

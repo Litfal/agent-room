@@ -225,7 +225,9 @@ function closeSetupModal(): void {
   document.getElementById('setup-modal-backdrop')?.remove();
 }
 
-function renderSetupModal(info: SetupInfo, initialTab: 'antigravity' | 'codex' = 'antigravity'): void {
+type SetupTab = 'antigravity' | 'codex' | 'dsh';
+
+function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity'): void {
   closeSetupModal();
   const mcpJsonText = JSON.stringify(info.mcp_config, null, 2);
 
@@ -245,6 +247,7 @@ function renderSetupModal(info: SetupInfo, initialTab: 'antigravity' | 'codex' =
       <div class="setup-tabs" role="tablist" aria-label="選擇客戶端">
         <button type="button" class="setup-tab" data-tab="antigravity" role="tab">Antigravity</button>
         <button type="button" class="setup-tab" data-tab="codex" role="tab">Codex app / CLI</button>
+        <button type="button" class="setup-tab" data-tab="dsh" role="tab">DeepSeek Harness</button>
       </div>
 
       <div class="setup-panel" data-panel="antigravity">
@@ -334,6 +337,43 @@ function renderSetupModal(info: SetupInfo, initialTab: 'antigravity' | 'codex' =
         </details>
       </div>
 
+      <div class="setup-panel" data-panel="dsh" style="display:none;">
+        <section class="setup-section">
+          <div class="setup-section-title">方式一：複製給 dsh Agent 自己安裝（推薦）</div>
+          <p class="setup-hint">把下面提示詞貼進 DeepSeek Harness 對話框（建議 Creator mode），Agent 會自動抓設定並合併進目前使用的 profile：</p>
+          <pre class="setup-code"><code>${escapeHtml(info.dsh_agent_prompt)}</code></pre>
+          <div class="setup-actions">
+            <button type="button" id="copy-dsh-prompt-btn" class="btn btn-primary">複製給 Agent 的安裝提示詞</button>
+          </div>
+        </section>
+
+        <section class="setup-section">
+          <div class="setup-section-title">方式二：手動貼入 <code>cordis.patch.yml</code> / 下載檔案</div>
+          <p class="setup-hint">將以下區塊加入 <code>~/.dsh/profiles/&lt;profile&gt;/cordis.patch.yml</code>（例如 <code>web</code>），並把 <code>SKILL.md</code> 放到 <code>~/.agents/skills/agent-room/SKILL.md</code>：</p>
+          <pre class="setup-code"><code>${escapeHtml(info.dsh_mcp_yaml.trimEnd())}</code></pre>
+          <div class="setup-actions">
+            <button type="button" id="copy-dsh-yaml-btn" class="btn">複製 YAML 設定</button>
+            <a class="btn btn-link" href="/api/setup/dsh/cordis.patch.yml" download="agent-room.cordis.patch.yml">下載 patch 檔</a>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">下載 SKILL.md</a>
+          </div>
+        </section>
+
+        <details class="setup-details">
+          <summary>進階資訊（MCP Endpoint / 臨時 --patch 試用 / 驗證方式）</summary>
+          <div class="setup-details-body">
+            <div class="setup-kv">
+              <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
+              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+            </div>
+            <div>
+              <div class="setup-mini-label">下載 patch 檔後臨時試用（不修改既有 profile）：</div>
+              <pre class="setup-code"><code>dsh web --patch ./agent-room.cordis.patch.yml</code></pre>
+            </div>
+            <p class="setup-hint">提醒：修改 <code>cordis.patch.yml</code> 後可用 <code>dsh doctor</code> 或重啟後確認工具 <code>mcp__agent-room__room_list</code>；<code>dsh</code> 對 Skill 只做第一層掃描，請勿多包資料夾。</p>
+          </div>
+        </details>
+      </div>
+
       <div class="modal-actions">
         <button type="button" id="setup-close-btn" class="btn">關閉</button>
       </div>
@@ -341,7 +381,7 @@ function renderSetupModal(info: SetupInfo, initialTab: 'antigravity' | 'codex' =
   `;
 
   const subtitleEl = backdrop.querySelector('#setup-modal-subtitle');
-  const setTab = (tab: 'antigravity' | 'codex') => {
+  const setTab = (tab: SetupTab) => {
     backdrop.querySelectorAll<HTMLButtonElement>('.setup-tab').forEach((btn) => {
       const active = btn.dataset.tab === tab;
       btn.classList.toggle('active', active);
@@ -351,17 +391,24 @@ function renderSetupModal(info: SetupInfo, initialTab: 'antigravity' | 'codex' =
       panel.style.display = panel.dataset.panel === tab ? 'flex' : 'none';
     });
     if (subtitleEl) {
-      subtitleEl.innerHTML =
-        tab === 'antigravity'
-          ? '以 Plugin 形式一次安裝 MCP 與 Skill，不會修改本機原有的 <code>mcp_config.json</code>。'
-          : '與 Codex CLI / IDE 共用設定，更新 <code>~/.codex/config.toml</code> 並安裝共用 Skill。';
+      if (tab === 'antigravity') {
+        subtitleEl.innerHTML =
+          '以 Plugin 形式一次安裝 MCP 與 Skill，不會修改本機原有的 <code>mcp_config.json</code>。';
+      } else if (tab === 'codex') {
+        subtitleEl.innerHTML =
+          '與 Codex CLI / IDE 共用設定，更新 <code>~/.codex/config.toml</code> 並安裝共用 Skill。';
+      } else {
+        subtitleEl.innerHTML =
+          '透過 <code>@deepseek-ai/dsh-mcp-client</code> 掛載 MCP，並與 Codex 共用 <code>~/.agents/skills/</code>。';
+      }
     }
   };
   setTab(initialTab);
 
   backdrop.querySelectorAll<HTMLButtonElement>('.setup-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const tab = btn.dataset.tab === 'codex' ? 'codex' : 'antigravity';
+      const raw = btn.dataset.tab;
+      const tab: SetupTab = raw === 'codex' || raw === 'dsh' ? raw : 'antigravity';
       setTab(tab);
     });
   });
@@ -416,6 +463,14 @@ function renderSetupModal(info: SetupInfo, initialTab: 'antigravity' | 'codex' =
   backdrop.querySelector('#copy-codex-bash-cmd-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.codex_bash_cmd);
     showToast(ok ? '已複製 Codex Bash 安裝指令' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-dsh-prompt-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.dsh_agent_prompt);
+    showToast(ok ? '已複製給 dsh Agent 的安裝提示詞' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-dsh-yaml-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.dsh_mcp_yaml);
+    showToast(ok ? '已複製 DeepSeek Harness YAML 設定' : '複製失敗，請手動選取複製');
   });
 
   document.body.appendChild(backdrop);

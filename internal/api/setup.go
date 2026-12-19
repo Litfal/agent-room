@@ -46,6 +46,9 @@ type setupInfoResponse struct {
 	CodexBashCmd       string        `json:"codex_bash_cmd"`
 	CodexCLICmd        string        `json:"codex_cli_cmd"`
 	CodexMCPTOML       string        `json:"codex_mcp_toml"`
+	DSHPatchURL        string        `json:"dsh_patch_url"`
+	DSHMCPYAML         string        `json:"dsh_mcp_yaml"`
+	DSHAgentPrompt     string        `json:"dsh_agent_prompt"`
 }
 
 func (h *Handler) resolveBaseURL(r *http.Request) string {
@@ -478,6 +481,31 @@ echo "You can also verify with: codex mcp list"
 `, escapedBase)
 }
 
+func escapeYAMLSingleQuoted(s string) string {
+	return strings.ReplaceAll(s, "'", "''")
+}
+
+func buildDSHPatchYML(baseURL string) string {
+	mcpURL := escapeYAMLSingleQuoted(baseURL + "/mcp")
+	return fmt.Sprintf(`- insert:
+    - id: mcp-%s
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: %s
+        transport: streamable-http
+        url: '%s'
+`, pluginName, pluginName, mcpURL)
+}
+
+func buildDSHAgentPrompt(baseURL string) string {
+	skillURL := baseURL + "/api/setup/skill.md"
+	patchURL := baseURL + "/api/setup/dsh/cordis.patch.yml"
+	return fmt.Sprintf(`請幫我在目前的 DeepSeek Harness (dsh) 環境安裝 agent-room 的 MCP 與 Skill：
+1. 下載 %s 並存到 ~/.agents/skills/agent-room/SKILL.md（不要多包一層資料夾）。
+2. 讀取 %s，並將裡面的 mcp-agent-room (@deepseek-ai/dsh-mcp-client) 合併進目前使用的 dsh profile 之 cordis.patch.yml（例如 ~/.dsh/profiles/web/cordis.patch.yml；若已存在 id: mcp-agent-room 則更新 url，避免重複）。
+3. 完成後告訴我你修改了哪些檔案，以及如何驗證（例如 dsh doctor 或重啟後檢查 mcp__agent-room__room_list）。`, skillURL, patchURL)
+}
+
 func (h *Handler) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	baseURL := h.resolveBaseURL(r)
 	ps1URL := baseURL + "/api/setup/install.ps1"
@@ -486,6 +514,7 @@ func (h *Handler) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	skillURL := baseURL + "/api/setup/skill.md"
 	codexPS1URL := baseURL + "/api/setup/codex/install.ps1"
 	codexSHURL := baseURL + "/api/setup/codex/install.sh"
+	dshPatchURL := baseURL + "/api/setup/dsh/cordis.patch.yml"
 	mcpURL := baseURL + "/mcp"
 
 	w.Header().Set("Cache-Control", "no-store")
@@ -506,7 +535,19 @@ func (h *Handler) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		CodexBashCmd:       fmt.Sprintf("curl -fsSL %s | bash", codexSHURL),
 		CodexCLICmd:        fmt.Sprintf("codex mcp add %s --url %s", pluginName, mcpURL),
 		CodexMCPTOML:       buildCodexMCPTOML(baseURL),
+		DSHPatchURL:        dshPatchURL,
+		DSHMCPYAML:         buildDSHPatchYML(baseURL),
+		DSHAgentPrompt:     buildDSHAgentPrompt(baseURL),
 	})
+}
+
+func (h *Handler) handleSetupDSHPatchYML(w http.ResponseWriter, r *http.Request) {
+	baseURL := h.resolveBaseURL(r)
+	patch := buildDSHPatchYML(baseURL)
+	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(patch))
 }
 
 func (h *Handler) handleSetupCodexInstallPS1(w http.ResponseWriter, r *http.Request) {

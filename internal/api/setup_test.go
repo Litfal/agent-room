@@ -83,6 +83,16 @@ func TestSetupEndpointsDynamicHost(t *testing.T) {
 	if info.CodexMCPTOML != wantTOML {
 		t.Fatalf("codex_mcp_toml = %q, want %q", info.CodexMCPTOML, wantTOML)
 	}
+	wantDSHPatchURL := "http://agent-room.local/api/setup/dsh/cordis.patch.yml"
+	if info.DSHPatchURL != wantDSHPatchURL {
+		t.Fatalf("dsh_patch_url = %q, want %q", info.DSHPatchURL, wantDSHPatchURL)
+	}
+	if !strings.Contains(info.DSHMCPYAML, "@deepseek-ai/dsh-mcp-client") || !strings.Contains(info.DSHMCPYAML, "url: 'http://agent-room.local/mcp'") {
+		t.Fatalf("unexpected dsh_mcp_yaml: %q", info.DSHMCPYAML)
+	}
+	if !strings.Contains(info.DSHAgentPrompt, wantDSHPatchURL) || !strings.Contains(info.DSHAgentPrompt, "http://agent-room.local/api/setup/skill.md") {
+		t.Fatalf("unexpected dsh_agent_prompt: %q", info.DSHAgentPrompt)
+	}
 }
 
 func TestSetupPluginZipAndScriptsWithPublicURL(t *testing.T) {
@@ -218,5 +228,20 @@ func TestSetupPluginZipAndScriptsWithPublicURL(t *testing.T) {
 	}
 	if strings.Contains(codexSHText, "%!") {
 		t.Fatalf("codex install.sh contains fmt format error: %s", codexSHText)
+	}
+
+	// 6. Verify DeepSeek Harness cordis.patch.yml endpoint
+	dshResp, err := http.Get(srv.URL + "/api/setup/dsh/cordis.patch.yml")
+	if err != nil {
+		t.Fatalf("GET /api/setup/dsh/cordis.patch.yml: %v", err)
+	}
+	defer dshResp.Body.Close()
+	if dshResp.StatusCode != http.StatusOK {
+		t.Fatalf("dsh cordis.patch.yml status = %d, want 200", dshResp.StatusCode)
+	}
+	dshBody, _ := io.ReadAll(dshResp.Body)
+	dshText := string(dshBody)
+	if !strings.Contains(dshText, "id: mcp-agent-room") || !strings.Contains(dshText, "transport: streamable-http") || !strings.Contains(dshText, "url: 'http://agent-room.local/mcp'") {
+		t.Fatalf("unexpected dsh cordis.patch.yml: %s", dshText)
 	}
 }
