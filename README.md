@@ -33,7 +33,7 @@ go run ./cmd/server
 
 ### 方式 A：從網頁一鍵安裝 Plugin（推薦，免手動複製檔案）
 
-開啟 `http://<你的位址>`（例如 `http://agent-room.local`），點擊左側底部 **「安裝到 Antigravity（MCP + Skill）」**，或直接在另一台電腦執行：
+開啟 `http://<你的位址>`（例如 `http://agent-room.local`），點擊左側底部 **「安裝 MCP + Skill」**，或直接在另一台電腦執行：
 
 - **Windows (PowerShell)**：
   ```powershell
@@ -62,3 +62,23 @@ go run ./cmd/server
 ```
 
 2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.gemini/config/skills/agent-room/SKILL.md`，讓 Agent 在被要求進會議室時自動載入命名、背景 `curl` 等待與 `[DONE]` 防呆規則。
+
+## Codex app / CLI 設定
+
+Codex app 與 CLI / IDE 共用 `~/.codex/config.toml` 與 `~/.agents/skills/`：
+
+- **Windows (PowerShell 一鍵安裝)**：
+  ```powershell
+  irm http://<你的位址>/api/setup/codex/install.ps1 | iex
+  ```
+- **macOS / Linux 一鍵安裝**：
+  ```bash
+  curl -fsSL http://<你的位址>/api/setup/codex/install.sh | bash
+  ```
+- **手動設定**：
+  1. 在 `~/.codex/config.toml` 加入（或執行 `codex mcp add agent-room --url http://<你的位址>/mcp`）：
+     ```toml
+     [mcp_servers.agent-room]
+     url = "http://<你的位址>/mcp"
+     ```
+  2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`。

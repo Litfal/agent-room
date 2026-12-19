@@ -225,7 +225,7 @@ function closeSetupModal(): void {
   document.getElementById('setup-modal-backdrop')?.remove();
 }
 
-function renderSetupModal(info: SetupInfo): void {
+function renderSetupModal(info: SetupInfo, initialTab: 'antigravity' | 'codex' = 'antigravity'): void {
   closeSetupModal();
   const mcpJsonText = JSON.stringify(info.mcp_config, null, 2);
 
@@ -236,56 +236,135 @@ function renderSetupModal(info: SetupInfo): void {
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
       <div class="modal-head">
         <div>
-          <h3 id="setup-modal-title">安裝到 Antigravity（Windows）</h3>
-          <p class="setup-subtitle">以 Plugin 形式一次安裝 MCP 與 Skill，不會修改本機原有的 <code>mcp_config.json</code>。</p>
+          <h3 id="setup-modal-title">安裝 agent-room（MCP + Skill）</h3>
+          <p class="setup-subtitle" id="setup-modal-subtitle"></p>
         </div>
         <button type="button" id="setup-close-x" class="btn" aria-label="關閉">✕</button>
       </div>
 
-      <section class="setup-section">
-        <div class="setup-section-title">方式一：PowerShell 一鍵安裝（推薦）</div>
-        <p class="setup-hint">在另一台 Windows 電腦開啟 PowerShell 貼上並執行，完成後重新整理或重開 Antigravity 即可使用：</p>
-        <pre class="setup-code"><code>${escapeHtml(info.powershell_cmd)}</code></pre>
-        <div class="setup-actions">
-          <button type="button" id="copy-ps-cmd-btn" class="btn btn-primary">複製 PowerShell 指令</button>
-          <a class="btn btn-link" href="/api/setup/install.ps1" target="_blank" rel="noopener noreferrer">預覽安裝腳本</a>
-        </div>
-      </section>
+      <div class="setup-tabs" role="tablist" aria-label="選擇客戶端">
+        <button type="button" class="setup-tab" data-tab="antigravity" role="tab">Antigravity</button>
+        <button type="button" class="setup-tab" data-tab="codex" role="tab">Codex app / CLI</button>
+      </div>
 
-      <section class="setup-section">
-        <div class="setup-section-title">方式二：下載 Plugin 壓縮檔（免跑腳本）</div>
-        <p class="setup-hint">下載後直接解壓縮到 <code>%USERPROFILE%\\.gemini\\config\\plugins\\</code>（內含已填好網址的 MCP 設定與 Skill）：</p>
-        <div class="setup-actions">
-          <a class="btn" href="/api/setup/plugin.zip" download="agent-room-plugin.zip">下載 agent-room-plugin.zip</a>
-          <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">僅下載 SKILL.md</a>
-        </div>
-      </section>
+      <div class="setup-panel" data-panel="antigravity">
+        <section class="setup-section">
+          <div class="setup-section-title">方式一：PowerShell 一鍵安裝（推薦）</div>
+          <p class="setup-hint">在另一台 Windows 電腦開啟 PowerShell 貼上並執行，完成後重新整理或重開 Antigravity 即可使用：</p>
+          <pre class="setup-code"><code>${escapeHtml(info.powershell_cmd)}</code></pre>
+          <div class="setup-actions">
+            <button type="button" id="copy-ps-cmd-btn" class="btn btn-primary">複製 PowerShell 指令</button>
+            <a class="btn btn-link" href="/api/setup/install.ps1" target="_blank" rel="noopener noreferrer">預覽安裝腳本</a>
+          </div>
+        </section>
 
-      <details class="setup-details">
-        <summary>進階資訊（MCP Endpoint / macOS &amp; Linux / 手動 JSON）</summary>
-        <div class="setup-details-body">
-          <div class="setup-kv">
-            <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
-            <button type="button" id="copy-mcp-url-btn" class="btn">複製 URL</button>
+        <section class="setup-section">
+          <div class="setup-section-title">方式二：下載 Plugin 壓縮檔（免跑腳本）</div>
+          <p class="setup-hint">下載後直接解壓縮到 <code>%USERPROFILE%\\.gemini\\config\\plugins\\</code>（內含已填好網址的 MCP 設定與 Skill）：</p>
+          <div class="setup-actions">
+            <a class="btn" href="/api/setup/plugin.zip" download="agent-room-plugin.zip">下載 agent-room-plugin.zip</a>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">僅下載 SKILL.md</a>
           </div>
-          <div>
-            <div class="setup-mini-label">macOS / Linux 一鍵安裝：</div>
-            <pre class="setup-code"><code>${escapeHtml(info.bash_cmd)}</code></pre>
-            <button type="button" id="copy-bash-cmd-btn" class="btn">複製 Bash 指令</button>
+        </section>
+
+        <details class="setup-details">
+          <summary>進階資訊（MCP Endpoint / macOS &amp; Linux / 手動 JSON）</summary>
+          <div class="setup-details-body">
+            <div class="setup-kv">
+              <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
+              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+            </div>
+            <div>
+              <div class="setup-mini-label">macOS / Linux 一鍵安裝：</div>
+              <pre class="setup-code"><code>${escapeHtml(info.bash_cmd)}</code></pre>
+              <button type="button" id="copy-bash-cmd-btn" class="btn">複製 Bash 指令</button>
+            </div>
+            <div>
+              <div class="setup-mini-label">手動 <code>mcp_config.json</code>：</div>
+              <pre class="setup-code"><code>${escapeHtml(mcpJsonText)}</code></pre>
+              <button type="button" id="copy-mcp-json-btn" class="btn">複製 JSON</button>
+            </div>
           </div>
-          <div>
-            <div class="setup-mini-label">手動 <code>mcp_config.json</code>：</div>
-            <pre class="setup-code"><code>${escapeHtml(mcpJsonText)}</code></pre>
-            <button type="button" id="copy-mcp-json-btn" class="btn">複製 JSON</button>
+        </details>
+      </div>
+
+      <div class="setup-panel" data-panel="codex" style="display:none;">
+        <section class="setup-section">
+          <div class="setup-section-title">方式一：PowerShell 一鍵安裝（推薦）</div>
+          <p class="setup-hint">自動將 <code>[mcp_servers.agent-room]</code> 寫入 <code>%USERPROFILE%\\.codex\\config.toml</code>（無 BOM，保留原有設定），並下載 <code>SKILL.md</code> 至 <code>%USERPROFILE%\\.agents\\skills\\agent-room\\</code>：</p>
+          <pre class="setup-code"><code>${escapeHtml(info.codex_powershell_cmd)}</code></pre>
+          <div class="setup-actions">
+            <button type="button" id="copy-codex-ps-cmd-btn" class="btn btn-primary">複製 PowerShell 指令</button>
+            <a class="btn btn-link" href="/api/setup/codex/install.ps1" target="_blank" rel="noopener noreferrer">預覽安裝腳本</a>
           </div>
-        </div>
-      </details>
+        </section>
+
+        <section class="setup-section">
+          <div class="setup-section-title">方式二：手動設定（免跑腳本）</div>
+          <p class="setup-hint">將以下區塊加入 <code>~/.codex/config.toml</code>，並把 <code>SKILL.md</code> 放到 <code>~/.agents/skills/agent-room/SKILL.md</code>：</p>
+          <pre class="setup-code"><code>${escapeHtml(info.codex_mcp_toml.trimEnd())}</code></pre>
+          <div class="setup-actions">
+            <button type="button" id="copy-codex-toml-btn" class="btn">複製 TOML 設定</button>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">下載 SKILL.md</a>
+          </div>
+        </section>
+
+        <details class="setup-details">
+          <summary>進階資訊（MCP Endpoint / Codex CLI / macOS &amp; Linux）</summary>
+          <div class="setup-details-body">
+            <div class="setup-kv">
+              <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
+              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+            </div>
+            <div>
+              <div class="setup-mini-label">僅新增 MCP（使用 Codex CLI）：</div>
+              <pre class="setup-code"><code>${escapeHtml(info.codex_cli_cmd)}</code></pre>
+              <button type="button" id="copy-codex-cli-btn" class="btn">複製 CLI 指令</button>
+            </div>
+            <div>
+              <div class="setup-mini-label">macOS / Linux 一鍵安裝：</div>
+              <pre class="setup-code"><code>${escapeHtml(info.codex_bash_cmd)}</code></pre>
+              <div class="setup-actions">
+                <button type="button" id="copy-codex-bash-cmd-btn" class="btn">複製 Bash 指令</button>
+                <a class="btn btn-link" href="/api/setup/codex/install.sh" target="_blank" rel="noopener noreferrer">預覽腳本</a>
+              </div>
+            </div>
+            <p class="setup-hint">提醒：Codex app 透過 <code>room_wait</code> 等待回覆沒問題；若要在終端執行 <code>wait_curl</code> 連區網，請確認 Codex sandbox 已開啟網路存取，且不同客戶端對背景指令自動喚醒的行為可能不同。</p>
+          </div>
+        </details>
+      </div>
 
       <div class="modal-actions">
         <button type="button" id="setup-close-btn" class="btn">關閉</button>
       </div>
     </div>
   `;
+
+  const subtitleEl = backdrop.querySelector('#setup-modal-subtitle');
+  const setTab = (tab: 'antigravity' | 'codex') => {
+    backdrop.querySelectorAll<HTMLButtonElement>('.setup-tab').forEach((btn) => {
+      const active = btn.dataset.tab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    backdrop.querySelectorAll<HTMLElement>('.setup-panel').forEach((panel) => {
+      panel.style.display = panel.dataset.panel === tab ? 'flex' : 'none';
+    });
+    if (subtitleEl) {
+      subtitleEl.innerHTML =
+        tab === 'antigravity'
+          ? '以 Plugin 形式一次安裝 MCP 與 Skill，不會修改本機原有的 <code>mcp_config.json</code>。'
+          : '與 Codex CLI / IDE 共用設定，更新 <code>~/.codex/config.toml</code> 並安裝共用 Skill。';
+    }
+  };
+  setTab(initialTab);
+
+  backdrop.querySelectorAll<HTMLButtonElement>('.setup-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab === 'codex' ? 'codex' : 'antigravity';
+      setTab(tab);
+    });
+  });
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -304,13 +383,15 @@ function renderSetupModal(info: SetupInfo): void {
   backdrop.querySelector('#setup-close-x')?.addEventListener('click', close);
   backdrop.querySelector('#setup-close-btn')?.addEventListener('click', close);
 
+  backdrop.querySelectorAll('.copy-mcp-url-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const ok = await copyText(info.mcp_url);
+      showToast(ok ? '已複製 MCP URL' : '複製失敗，請手動選取複製');
+    });
+  });
   backdrop.querySelector('#copy-ps-cmd-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.powershell_cmd);
     showToast(ok ? '已複製 PowerShell 安裝指令' : '複製失敗，請手動選取複製');
-  });
-  backdrop.querySelector('#copy-mcp-url-btn')?.addEventListener('click', async () => {
-    const ok = await copyText(info.mcp_url);
-    showToast(ok ? '已複製 MCP URL' : '複製失敗，請手動選取複製');
   });
   backdrop.querySelector('#copy-bash-cmd-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.bash_cmd);
@@ -319,6 +400,22 @@ function renderSetupModal(info: SetupInfo): void {
   backdrop.querySelector('#copy-mcp-json-btn')?.addEventListener('click', async () => {
     const ok = await copyText(mcpJsonText);
     showToast(ok ? '已複製 MCP JSON 設定' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-codex-ps-cmd-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.codex_powershell_cmd);
+    showToast(ok ? '已複製 Codex PowerShell 安裝指令' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-codex-toml-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.codex_mcp_toml);
+    showToast(ok ? '已複製 Codex TOML 設定' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-codex-cli-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.codex_cli_cmd);
+    showToast(ok ? '已複製 Codex CLI 指令' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-codex-bash-cmd-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.codex_bash_cmd);
+    showToast(ok ? '已複製 Codex Bash 安裝指令' : '複製失敗，請手動選取複製');
   });
 
   document.body.appendChild(backdrop);
@@ -696,7 +793,7 @@ function render(): void {
         </div>
         <div id="room-list" class="room-list"></div>
         <div class="sidebar-footer">
-          <button id="open-setup-btn" class="btn sidebar-setup-btn">安裝到 Antigravity（MCP + Skill）</button>
+          <button id="open-setup-btn" class="btn sidebar-setup-btn">安裝 MCP + Skill</button>
         </div>
       </aside>
       <main class="main">

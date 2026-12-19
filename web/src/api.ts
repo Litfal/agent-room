@@ -35,6 +35,12 @@ export interface SetupInfo {
   mcp_config: {
     mcpServers: Record<string, { url: string }>;
   };
+  codex_install_ps1_url: string;
+  codex_install_sh_url: string;
+  codex_powershell_cmd: string;
+  codex_bash_cmd: string;
+  codex_cli_cmd: string;
+  codex_mcp_toml: string;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {

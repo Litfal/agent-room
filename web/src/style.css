@@ -650,6 +650,43 @@ html, body {
   line-height: 1.5;
 }
 
+.setup-tabs {
+  display: inline-flex;
+  gap: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  align-self: flex-start;
+}
+
+.setup-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.setup-tab:hover {
+  color: var(--text);
+}
+
+.setup-tab.active {
+  background: var(--panel-alt);
+  border-color: var(--border);
+  color: #fff;
+}
+
+.setup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .setup-section {
   background: var(--panel-alt);
   border: 1px solid var(--border);

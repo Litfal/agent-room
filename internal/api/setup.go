@@ -30,16 +30,22 @@ type mcpConfigFile struct {
 }
 
 type setupInfoResponse struct {
-	BaseURL       string        `json:"base_url"`
-	MCPURL        string        `json:"mcp_url"`
-	PluginName    string        `json:"plugin_name"`
-	InstallPS1URL string        `json:"install_ps1_url"`
-	InstallSHURL  string        `json:"install_sh_url"`
-	PluginZipURL  string        `json:"plugin_zip_url"`
-	SkillURL      string        `json:"skill_url"`
-	PowerShellCmd string        `json:"powershell_cmd"`
-	BashCmd       string        `json:"bash_cmd"`
-	MCPConfig     mcpConfigFile `json:"mcp_config"`
+	BaseURL            string        `json:"base_url"`
+	MCPURL             string        `json:"mcp_url"`
+	PluginName         string        `json:"plugin_name"`
+	InstallPS1URL      string        `json:"install_ps1_url"`
+	InstallSHURL       string        `json:"install_sh_url"`
+	PluginZipURL       string        `json:"plugin_zip_url"`
+	SkillURL           string        `json:"skill_url"`
+	PowerShellCmd      string        `json:"powershell_cmd"`
+	BashCmd            string        `json:"bash_cmd"`
+	MCPConfig          mcpConfigFile `json:"mcp_config"`
+	CodexInstallPS1URL string        `json:"codex_install_ps1_url"`
+	CodexInstallSHURL  string        `json:"codex_install_sh_url"`
+	CodexPowerShellCmd string        `json:"codex_powershell_cmd"`
+	CodexBashCmd       string        `json:"codex_bash_cmd"`
+	CodexCLICmd        string        `json:"codex_cli_cmd"`
+	CodexMCPTOML       string        `json:"codex_mcp_toml"`
 }
 
 func (h *Handler) resolveBaseURL(r *http.Request) string {
@@ -259,26 +265,266 @@ echo "  List active agent-room meeting rooms"
 `, escapedBase)
 }
 
+func escapeTOMLString(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return s
+}
+
+func buildCodexMCPTOML(baseURL string) string {
+	return fmt.Sprintf("[mcp_servers.%s]\nurl = \"%s\"\n", pluginName, escapeTOMLString(baseURL+"/mcp"))
+}
+
+func buildCodexPowerShellInstaller(baseURL string) string {
+	escapedBase := strings.ReplaceAll(baseURL, "'", "''")
+	return fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+} catch {}
+
+$baseUrl = '%s'
+$mcpUrl = "$baseUrl/mcp"
+$skillUrl = "$baseUrl/api/setup/skill.md"
+$userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $userHome '.codex' }
+$configPath = Join-Path $codexHome 'config.toml'
+$skillDir = Join-Path $userHome '.agents\skills\agent-room'
+$skillPath = Join-Path $skillDir 'SKILL.md'
+
+Write-Host "[agent-room] Installing Codex MCP config and Skill from $baseUrl ..." -ForegroundColor Cyan
+
+New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
+New-Item -ItemType Directory -Force -Path $skillDir | Out-Null
+
+# 1. Download SKILL.md directly as raw UTF-8 bytes
+Invoke-WebRequest -UseBasicParsing -Uri $skillUrl -OutFile $skillPath
+if (-not (Test-Path $skillPath)) {
+    throw "Installation verification failed: $skillPath was not created"
+}
+
+# 2. Upsert [mcp_servers.agent-room] in config.toml (UTF-8 without BOM)
+$tomlUrl = $mcpUrl.Replace('\', '\\').Replace('"', '\"')
+$urlLine = 'url = "' + $tomlUrl + '"'
+$headerPattern = '^\s*\[mcp_servers\.(?:agent-room|"agent-room")\](?:\s*#.*)?\s*$'
+$anyTablePattern = '^\s*\[.+\](?:\s*#.*)?\s*$'
+$urlPattern = '^\s*url\s*='
+
+$lf = [string][char]10
+$cr = [string][char]13
+$crlf = $cr + $lf
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+if (Test-Path $configPath) {
+    $raw = [System.IO.File]::ReadAllText($configPath, $utf8NoBom)
+    $newline = if ($raw.Contains($crlf)) { $crlf } else { $lf }
+    $normalized = $raw.Replace($crlf, $lf).Replace($cr, $lf)
+    $lines = if ($normalized.Length -eq 0) { @() } else { $normalized.Split([char]10) }
+    if ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -eq '') {
+        $lines = if ($lines.Count -eq 1) { @() } else { $lines[0..($lines.Count - 2)] }
+    }
+
+    $out = New-Object System.Collections.Generic.List[string]
+    $inSection = $false
+    $foundSection = $false
+    $replacedUrl = $false
+
+    foreach ($line in $lines) {
+        if ($inSection -and $line -match $anyTablePattern) {
+            if (-not $replacedUrl) {
+                $out.Add($urlLine)
+                $replacedUrl = $true
+            }
+            $inSection = $false
+        }
+
+        if ($line -match $headerPattern) {
+            $inSection = $true
+            $foundSection = $true
+            $replacedUrl = $false
+            $out.Add($line)
+            continue
+        }
+
+        if ($inSection -and $line -match $urlPattern) {
+            if (-not $replacedUrl) {
+                $out.Add($urlLine)
+                $replacedUrl = $true
+            }
+            continue
+        }
+
+        $out.Add($line)
+    }
+
+    if ($inSection -and -not $replacedUrl) {
+        $out.Add($urlLine)
+    }
+
+    if (-not $foundSection) {
+        if ($out.Count -gt 0 -and $out[$out.Count - 1] -ne '') {
+            $out.Add('')
+        }
+        $out.Add('[mcp_servers.agent-room]')
+        $out.Add($urlLine)
+    }
+
+    $updated = ($out -join $newline) + $newline
+    [System.IO.File]::WriteAllText($configPath, $updated, $utf8NoBom)
+    if ($foundSection) {
+        Write-Host "[agent-room] Updated [mcp_servers.agent-room] in $configPath" -ForegroundColor Yellow
+    }
+} else {
+    $initial = '[mcp_servers.agent-room]' + $lf + $urlLine + $lf
+    [System.IO.File]::WriteAllText($configPath, $initial, $utf8NoBom)
+}
+
+Write-Host ""
+Write-Host "[agent-room] Installed successfully for Codex!" -ForegroundColor Green
+Write-Host "  MCP config : $configPath"
+Write-Host "  MCP URL    : $mcpUrl"
+Write-Host "  Skill path : $skillPath"
+
+$legacyCodexSkill = Join-Path $codexHome 'skills\agent-room\SKILL.md'
+if (Test-Path $legacyCodexSkill) {
+    Write-Host ""
+    Write-Host "[Notice] Found an existing skill at $legacyCodexSkill." -ForegroundColor Yellow
+    Write-Host "         You can remove it if you want ~/.agents/skills/agent-room/SKILL.md to be the single source."
+}
+
+Write-Host ""
+Write-Host "Next step: Restart Codex app (or start a new session), then try asking:"
+Write-Host "  List active agent-room meeting rooms"
+Write-Host "You can also verify with: codex mcp list"
+`, escapedBase)
+}
+
+func buildCodexBashInstaller(baseURL string) string {
+	escapedBase := strings.ReplaceAll(baseURL, "'", `'\''`)
+	return fmt.Sprintf(`#!/usr/bin/env bash
+set -euo pipefail
+
+BASE_URL='%s'
+MCP_URL="${BASE_URL}/mcp"
+SKILL_URL="${BASE_URL}/api/setup/skill.md"
+CODEX_HOME="${CODEX_HOME:-${HOME}/.codex}"
+CONFIG_PATH="${CODEX_HOME}/config.toml"
+SKILL_DIR="${HOME}/.agents/skills/agent-room"
+SKILL_PATH="${SKILL_DIR}/SKILL.md"
+
+echo "[agent-room] Installing Codex MCP config and Skill from ${BASE_URL} ..."
+mkdir -p "${CODEX_HOME}" "${SKILL_DIR}"
+
+# 1. Download SKILL.md
+curl -fsSL "${SKILL_URL}" -o "${SKILL_PATH}"
+
+# 2. Upsert [mcp_servers.agent-room] in config.toml
+TOML_URL="$(printf '%%s' "${MCP_URL}" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+URL_LINE="url = \"${TOML_URL}\""
+
+if [ -f "${CONFIG_PATH}" ]; then
+  TMP_CFG="$(mktemp "${CODEX_HOME}/config.toml.XXXXXX")"
+  trap 'rm -f "${TMP_CFG}"' EXIT
+  awk -v url_line="${URL_LINE}" '
+    BEGIN { in_sec = 0; found = 0; replaced = 0; last_empty = 1 }
+    {
+      sub(/\r$/, "")
+      if (in_sec && $0 ~ /^[[:space:]]*\[.+\]([[:space:]]*#.*)?[[:space:]]*$/) {
+        if (!replaced) { print url_line; replaced = 1 }
+        in_sec = 0
+      }
+      if ($0 ~ /^[[:space:]]*\[mcp_servers\.("agent-room"|agent-room)\]([[:space:]]*#.*)?[[:space:]]*$/) {
+        in_sec = 1; found = 1; replaced = 0
+        print $0
+        last_empty = 0
+        next
+      }
+      if (in_sec && $0 ~ /^[[:space:]]*url[[:space:]]*=/) {
+        if (!replaced) { print url_line; replaced = 1 }
+        last_empty = 0
+        next
+      }
+      print $0
+      last_empty = ($0 == "")
+    }
+    END {
+      if (in_sec && !replaced) { print url_line }
+      if (!found) {
+        if (NR > 0 && !last_empty) { print "" }
+        print "[mcp_servers.agent-room]"
+        print url_line
+      }
+    }
+  ' "${CONFIG_PATH}" > "${TMP_CFG}"
+  mv "${TMP_CFG}" "${CONFIG_PATH}"
+  trap - EXIT
+else
+  printf '[mcp_servers.agent-room]\n%%s\n' "${URL_LINE}" > "${CONFIG_PATH}"
+fi
+
+echo ""
+echo "[agent-room] Installed successfully for Codex!"
+echo "  MCP config : ${CONFIG_PATH}"
+echo "  MCP URL    : ${MCP_URL}"
+echo "  Skill path : ${SKILL_PATH}"
+if [ -f "${CODEX_HOME}/skills/agent-room/SKILL.md" ]; then
+  echo ""
+  echo "[Notice] Found an existing skill at ${CODEX_HOME}/skills/agent-room/SKILL.md."
+  echo "         You can remove it if you want ~/.agents/skills/agent-room/SKILL.md to be the single source."
+fi
+echo ""
+echo "Next step: Restart Codex app (or start a new session), then try asking:"
+echo "  List active agent-room meeting rooms"
+echo "You can also verify with: codex mcp list"
+`, escapedBase)
+}
+
 func (h *Handler) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	baseURL := h.resolveBaseURL(r)
 	ps1URL := baseURL + "/api/setup/install.ps1"
 	shURL := baseURL + "/api/setup/install.sh"
 	zipURL := baseURL + "/api/setup/plugin.zip"
 	skillURL := baseURL + "/api/setup/skill.md"
+	codexPS1URL := baseURL + "/api/setup/codex/install.ps1"
+	codexSHURL := baseURL + "/api/setup/codex/install.sh"
+	mcpURL := baseURL + "/mcp"
 
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, setupInfoResponse{
-		BaseURL:       baseURL,
-		MCPURL:        baseURL + "/mcp",
-		PluginName:    pluginName,
-		InstallPS1URL: ps1URL,
-		InstallSHURL:  shURL,
-		PluginZipURL:  zipURL,
-		SkillURL:      skillURL,
-		PowerShellCmd: fmt.Sprintf("irm %s | iex", ps1URL),
-		BashCmd:       fmt.Sprintf("curl -fsSL %s | bash", shURL),
-		MCPConfig:     buildMCPConfig(baseURL),
+		BaseURL:            baseURL,
+		MCPURL:             mcpURL,
+		PluginName:         pluginName,
+		InstallPS1URL:      ps1URL,
+		InstallSHURL:       shURL,
+		PluginZipURL:       zipURL,
+		SkillURL:           skillURL,
+		PowerShellCmd:      fmt.Sprintf("irm %s | iex", ps1URL),
+		BashCmd:            fmt.Sprintf("curl -fsSL %s | bash", shURL),
+		MCPConfig:          buildMCPConfig(baseURL),
+		CodexInstallPS1URL: codexPS1URL,
+		CodexInstallSHURL:  codexSHURL,
+		CodexPowerShellCmd: fmt.Sprintf("irm %s | iex", codexPS1URL),
+		CodexBashCmd:       fmt.Sprintf("curl -fsSL %s | bash", codexSHURL),
+		CodexCLICmd:        fmt.Sprintf("codex mcp add %s --url %s", pluginName, mcpURL),
+		CodexMCPTOML:       buildCodexMCPTOML(baseURL),
 	})
+}
+
+func (h *Handler) handleSetupCodexInstallPS1(w http.ResponseWriter, r *http.Request) {
+	baseURL := h.resolveBaseURL(r)
+	script := buildCodexPowerShellInstaller(baseURL)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(script))
+}
+
+func (h *Handler) handleSetupCodexInstallSH(w http.ResponseWriter, r *http.Request) {
+	baseURL := h.resolveBaseURL(r)
+	script := buildCodexBashInstaller(baseURL)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(script))
 }
 
 func (h *Handler) handleSetupPluginZip(w http.ResponseWriter, r *http.Request) {

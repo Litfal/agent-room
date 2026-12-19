@@ -39,6 +39,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/setup/install.ps1", h.handleSetupInstallPS1)
 	mux.HandleFunc("GET /api/setup/install.sh", h.handleSetupInstallSH)
 	mux.HandleFunc("GET /api/setup/skill.md", h.handleSetupSkillMD)
+	mux.HandleFunc("GET /api/setup/codex/install.ps1", h.handleSetupCodexInstallPS1)
+	mux.HandleFunc("GET /api/setup/codex/install.sh", h.handleSetupCodexInstallSH)
 	mux.HandleFunc("GET /api/rooms", h.handleListRooms)
 	mux.HandleFunc("POST /api/rooms", h.handleCreateRoom)
 	mux.HandleFunc("GET /api/rooms/{id}", h.handleGetRoom)

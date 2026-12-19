@@ -67,6 +67,22 @@ func TestSetupEndpointsDynamicHost(t *testing.T) {
 	if got := info.MCPConfig.MCPServers["agent-room"].URL; got != "http://agent-room.local/mcp" {
 		t.Fatalf("mcp_config url = %q, want http://agent-room.local/mcp", got)
 	}
+	wantCodexPS := "irm http://agent-room.local/api/setup/codex/install.ps1 | iex"
+	if info.CodexPowerShellCmd != wantCodexPS {
+		t.Fatalf("codex_powershell_cmd = %q, want %q", info.CodexPowerShellCmd, wantCodexPS)
+	}
+	wantCodexSH := "curl -fsSL http://agent-room.local/api/setup/codex/install.sh | bash"
+	if info.CodexBashCmd != wantCodexSH {
+		t.Fatalf("codex_bash_cmd = %q, want %q", info.CodexBashCmd, wantCodexSH)
+	}
+	wantCodexCLI := "codex mcp add agent-room --url http://agent-room.local/mcp"
+	if info.CodexCLICmd != wantCodexCLI {
+		t.Fatalf("codex_cli_cmd = %q, want %q", info.CodexCLICmd, wantCodexCLI)
+	}
+	wantTOML := "[mcp_servers.agent-room]\nurl = \"http://agent-room.local/mcp\"\n"
+	if info.CodexMCPTOML != wantTOML {
+		t.Fatalf("codex_mcp_toml = %q, want %q", info.CodexMCPTOML, wantTOML)
+	}
 }
 
 func TestSetupPluginZipAndScriptsWithPublicURL(t *testing.T) {
@@ -165,5 +181,42 @@ func TestSetupPluginZipAndScriptsWithPublicURL(t *testing.T) {
 	skillBody, _ := io.ReadAll(skillResp.Body)
 	if string(skillBody) != skill.Markdown {
 		t.Fatal("skill.md endpoint content mismatch")
+	}
+
+	// 4. Verify Codex install.ps1 is pure ASCII and points to publicURL
+	codexPSResp, err := http.Get(srv.URL + "/api/setup/codex/install.ps1")
+	if err != nil {
+		t.Fatalf("GET /api/setup/codex/install.ps1: %v", err)
+	}
+	defer codexPSResp.Body.Close()
+	if codexPSResp.StatusCode != http.StatusOK {
+		t.Fatalf("codex install.ps1 status = %d, want 200", codexPSResp.StatusCode)
+	}
+	codexPSBody, _ := io.ReadAll(codexPSResp.Body)
+	if !strings.Contains(string(codexPSBody), "$baseUrl = 'http://agent-room.local'") {
+		t.Fatalf("codex install.ps1 missing baseUrl: %s", string(codexPSBody))
+	}
+	for i, b := range codexPSBody {
+		if b > 127 {
+			t.Fatalf("codex install.ps1 contains non-ASCII byte 0x%02x at offset %d", b, i)
+		}
+	}
+
+	// 5. Verify Codex install.sh points to publicURL and avoids unescaped printf %
+	codexSHResp, err := http.Get(srv.URL + "/api/setup/codex/install.sh")
+	if err != nil {
+		t.Fatalf("GET /api/setup/codex/install.sh: %v", err)
+	}
+	defer codexSHResp.Body.Close()
+	if codexSHResp.StatusCode != http.StatusOK {
+		t.Fatalf("codex install.sh status = %d, want 200", codexSHResp.StatusCode)
+	}
+	codexSHBody, _ := io.ReadAll(codexSHResp.Body)
+	codexSHText := string(codexSHBody)
+	if !strings.Contains(codexSHText, "BASE_URL='http://agent-room.local'") {
+		t.Fatalf("codex install.sh missing BASE_URL")
+	}
+	if strings.Contains(codexSHText, "%!") {
+		t.Fatalf("codex install.sh contains fmt format error: %s", codexSHText)
 	}
 }
