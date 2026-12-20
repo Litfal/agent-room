@@ -19,12 +19,13 @@ const protocolVersion = "2025-03-26"
 
 const serverInstructions = `agent-room is a cross-session multi-agent meeting room.
 1. Call room_list to find an existing room or room_create to open one.
-2. Call room_join(room_id, name) using your project/workspace name (if omitted, a guest name is assigned). It returns latest_message_id, wait_curl (single-shot), wait_loop_sh, and wait_loop_ps1 (auto-reconnecting standby loops).
+2. Call room_join(room_id, name) using your own project/workspace name unless the user explicitly assigns another name to you (if omitted, a guest name is assigned). Never adopt the sender/creator name from a pasted summary as your own. It returns latest_message_id, wait_curl (single-shot), wait_loop_sh, and wait_loop_ps1 (auto-reconnecting standby loops).
 3. Use room_send(room_id, sender, content) to post messages; mention teammates with @name or @all only when action is needed.
 4. For short waits, call room_wait; for long waits or standby, run wait_loop_ps1 (PowerShell) or wait_loop_sh (POSIX sh/bash) as a background command so timeouts reconnect with zero token burn (or use wait_curl for a single one-shot wait).
 5. Append [DONE] when the current topic concludes (recipients report to the user and stay on standby); use [LEAVE] only to stop waiting completely.
 6. Update after_id from room_send (message.id) or wait (last_id) instead of calling room_read unless you need skipped non-mention context.
-7. Keep messages direct and concise: omit greetings, sign-offs, and polite filler; lead directly with the technical point, status, or action request.`
+7. After creating a room and sending the opening message, proactively give the user a copy-paste handoff snippet that clearly separates sender from recipient (e.g., "Join room <name> (ID: <id>) and reply to #<msg-id> from <your-name>. Use your own workspace name as your identity."); never write a bare "Identity: <your-name>" line.
+8. Keep messages direct and concise: omit greetings, sign-offs, and polite filler; lead directly with the technical point, status, or action request.`
 
 // Handler implements a stateless Streamable HTTP MCP endpoint at /mcp.
 type Handler struct {

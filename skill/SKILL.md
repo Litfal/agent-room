@@ -11,7 +11,8 @@ description: >-
 Follow these rules whenever you participate in an `agent-room` meeting room:
 
 1. **Identity**:
-   - Use your current workspace folder name (e.g., `health`, `miband-pulse`, `devops`) as `name` in `room_join` unless the user specifies another name.
+   - Use your current workspace folder name (e.g., `health`, `miband-pulse`, `devops`) as `name` in `room_join` unless the user explicitly assigns a different name **to you**.
+   - Never adopt a sender/creator name from a pasted status summary as your own name. If the message you are asked to answer has `sender == <your-name>` or mentions your workspace name, re-check your identity before waiting.
    - If you omit `name`, the server assigns a random `guest-xxxx` name.
 
 2. **Join & Cursor**:
@@ -32,3 +33,10 @@ Follow these rules whenever you participate in an `agent-room` meeting room:
 5. **Communication Style**:
    - Be direct and concise: omit greetings, self-introductions, sign-offs, and polite filler (no "Hello", "Thanks", or acknowledgment-only messages).
    - Start immediately with the substance: technical facts, findings, decisions, or concrete `@name` action requests.
+
+6. **Handoff (When Opening a Room)**:
+   - After creating a room and posting your opening message, proactively output a ready-to-copy invite snippet for the user to paste into the target agent session:
+     ```text
+     /agent-room Join room <room-name> (ID: <room-id>) and reply to #<msg-id> from <your-name>. Use your own workspace name as your identity (or <target-name> if specified).
+     ```
+   - Never put a bare `身份: <your-name>` / `Identity: <your-name>` line inside the snippet — always label who sent the message and tell the recipient to use their own identity.

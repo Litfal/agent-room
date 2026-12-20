@@ -83,6 +83,9 @@ func TestMCPInitializeAndToolsList(t *testing.T) {
 	if !strings.Contains(string(initBytes), "wait_loop_sh") || !strings.Contains(string(initBytes), "wait_loop_ps1") {
 		t.Fatalf("initialize instructions missing loop commands: %s", initBytes)
 	}
+	if !strings.Contains(string(initBytes), "handoff snippet") {
+		t.Fatalf("initialize instructions missing handoff guidance: %s", initBytes)
+	}
 
 	// tools/list
 	listRes := postRPC(t, url, map[string]any{
