@@ -23,6 +23,26 @@ marked.use({
 
 const STORAGE_NAME_KEY = 'agent_room_human_name';
 
+function loadHumanName(): string {
+  try {
+    return (localStorage.getItem(STORAGE_NAME_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function saveHumanName(name: string): void {
+  try {
+    if (name) {
+      localStorage.setItem(STORAGE_NAME_KEY, name);
+    } else {
+      localStorage.removeItem(STORAGE_NAME_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted webviews.
+  }
+}
+
 interface State {
   rooms: Room[];
   selectedRoomId: string | null;
@@ -45,7 +65,7 @@ const state: State = {
   messages: [],
   searchQuery: '',
   includeArchived: false,
-  humanName: localStorage.getItem(STORAGE_NAME_KEY) || '',
+  humanName: loadHumanName(),
   showCreateModal: false,
   mentionFilter: null,
   mentionIndex: 0,
@@ -539,23 +559,29 @@ async function refreshRooms(): Promise<void> {
   renderRoomList();
 }
 
+let selectRoomSeq = 0;
+
 async function selectRoom(roomId: string): Promise<void> {
+  const seq = ++selectRoomSeq;
   state.selectedRoomId = roomId;
+
+  const currentName = state.humanName.trim();
   const [{ room, members }, msgs, joined] = await Promise.all([
     getRoom(roomId),
     listMessages(roomId, 0, 200),
-    joinRoom(roomId, state.humanName, 'human'),
+    currentName ? joinRoom(roomId, currentName, 'human') : Promise.resolve(null),
   ]);
 
-  if (!state.humanName) {
-    state.humanName = joined.member.name;
-    localStorage.setItem(STORAGE_NAME_KEY, state.humanName);
-  }
+  if (seq !== selectRoomSeq) return;
 
   state.activeRoom = room;
-  state.members = members.some((m) => m.name === joined.member.name)
-    ? members
-    : [...members, joined.member];
+  if (joined) {
+    state.members = members.some((m) => m.name === joined.member.name)
+      ? members
+      : [...members, joined.member];
+  } else {
+    state.members = members;
+  }
   state.messages = msgs;
 
   render();
@@ -630,7 +656,7 @@ function renderMainHeader(): void {
     <div class="header-actions">
       <div class="identity-box">
         <span>我的名稱:</span>
-        <input id="human-name-input" class="input identity-input" value="${escapeHtml(state.humanName)}" placeholder="留空隨機" />
+        <input id="human-name-input" class="input identity-input" value="${escapeHtml(state.humanName)}" placeholder="預設 human" />
       </div>
       <button id="copy-invite-btn" class="btn">複製 Agent 邀請指令</button>
       <button id="archive-btn" class="btn">${r.archived ? '取消歸檔' : '歸檔房間'}</button>
@@ -640,13 +666,21 @@ function renderMainHeader(): void {
   const nameInput = document.getElementById('human-name-input') as HTMLInputElement | null;
   nameInput?.addEventListener('change', async () => {
     const next = nameInput.value.trim();
-    localStorage.setItem(STORAGE_NAME_KEY, next);
+    saveHumanName(next);
     state.humanName = next;
+    if (!next) {
+      showToast('已清除名稱，發言時將使用 human');
+      return;
+    }
     if (state.selectedRoomId) {
       const joined = await joinRoom(state.selectedRoomId, next, 'human');
       state.humanName = joined.member.name;
-      localStorage.setItem(STORAGE_NAME_KEY, state.humanName);
+      saveHumanName(state.humanName);
       nameInput.value = state.humanName;
+      if (!state.members.some((m) => m.name === joined.member.name)) {
+        state.members.push(joined.member);
+        renderMembers();
+      }
       showToast(`已切換名稱為 ${state.humanName}`);
     }
   });
@@ -944,11 +978,19 @@ function render(): void {
     if (!composer || !state.selectedRoomId) return;
     const text = composer.value.trim();
     if (!text) return;
-    const sender = state.humanName || 'human';
+    const roomId = state.selectedRoomId;
+    const sender = state.humanName.trim() || 'human';
     composer.value = '';
     state.mentionFilter = null;
     renderAutocomplete();
-    await sendMessage(state.selectedRoomId, sender, text);
+    if (!state.members.some((m) => m.name === sender)) {
+      const joined = await joinRoom(roomId, sender, 'human');
+      if (!state.members.some((m) => m.name === joined.member.name)) {
+        state.members.push(joined.member);
+        renderMembers();
+      }
+    }
+    await sendMessage(roomId, sender, text);
   };
 
   composer?.addEventListener('input', () => {
