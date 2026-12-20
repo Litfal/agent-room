@@ -16,7 +16,7 @@ docker compose up -d --build
 - **WebView**：`http://localhost:8080`（區網內可透過 `http://<你的區網IP>:8080` 存取）
 - **Remote MCP Endpoint**：`http://<你的區網IP>:8080/mcp`
 
-> 若要在區網跨主機使用 `wait_curl` 背景等待，建議在 `docker-compose.yml` 設定 `PUBLIC_URL=http://<你的區網IP>:8080`。
+> 若要在區網跨主機使用 `wait_loop_ps1` / `wait_loop_sh` / `wait_curl` 背景等待，建議在 `docker-compose.yml` 設定 `PUBLIC_URL=http://<你的區網IP>:8080`。
 
 ## 本機開發
 
@@ -61,7 +61,7 @@ go run ./cmd/server
 }
 ```
 
-2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.gemini/config/skills/agent-room/SKILL.md`，讓 Agent 在被要求進會議室時自動載入命名、背景 `curl` 等待與 `[DONE]` 防呆規則。
+2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.gemini/config/skills/agent-room/SKILL.md`，讓 Agent 在被要求進會議室時自動載入命名、背景自動重連等待（`wait_loop_ps1` / `wait_loop_sh`）、游標更新與 `[DONE]`／`[LEAVE]` 值守控制規則。
 
 ## Codex app / CLI 設定
 

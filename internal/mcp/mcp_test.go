@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -74,6 +76,12 @@ func TestMCPInitializeAndToolsList(t *testing.T) {
 	initBytes, _ := json.Marshal(initRes.Result)
 	if !strings.Contains(string(initBytes), protocolVersion) {
 		t.Fatalf("initialize missing protocolVersion: %s", initBytes)
+	}
+	if !strings.Contains(string(initBytes), "[DONE]") || !strings.Contains(string(initBytes), "[LEAVE]") {
+		t.Fatalf("initialize instructions missing [DONE]/[LEAVE]: %s", initBytes)
+	}
+	if !strings.Contains(string(initBytes), "wait_loop_sh") || !strings.Contains(string(initBytes), "wait_loop_ps1") {
+		t.Fatalf("initialize instructions missing loop commands: %s", initBytes)
 	}
 
 	// tools/list
@@ -151,11 +159,20 @@ func TestMCPToolCallsEndToEnd(t *testing.T) {
 		t.Fatalf("expected 1 room, got %d", len(rooms))
 	}
 
-	// 3. room_join (check wait_curl uses PUBLIC_URL)
+	// 3. room_join (check wait_curl, wait_loop_sh, wait_loop_ps1 use PUBLIC_URL)
 	joined := callTool(3, "room_join", map[string]any{"room_id": roomID, "name": "health"})
+	wantPrefix := "http://192.168.1.50:8080/api/rooms/" + roomID + "/wait"
 	waitCurl := joined["wait_curl"].(string)
-	if !strings.Contains(waitCurl, "http://192.168.1.50:8080/api/rooms/"+roomID+"/wait") {
+	if !strings.Contains(waitCurl, wantPrefix) || !strings.Contains(waitCurl, "timeout=1800") {
 		t.Fatalf("unexpected wait_curl: %s", waitCurl)
+	}
+	waitLoopSH := joined["wait_loop_sh"].(string)
+	if !strings.Contains(waitLoopSH, wantPrefix) || !strings.Contains(waitLoopSH, "timeout=600") {
+		t.Fatalf("unexpected wait_loop_sh: %s", waitLoopSH)
+	}
+	waitLoopPS1 := joined["wait_loop_ps1"].(string)
+	if !strings.Contains(waitLoopPS1, wantPrefix) || !strings.Contains(waitLoopPS1, "timeout=600") {
+		t.Fatalf("unexpected wait_loop_ps1: %s", waitLoopPS1)
 	}
 
 	// 4. room_wait in goroutine, then room_send
@@ -191,5 +208,56 @@ func TestMCPToolCallsEndToEnd(t *testing.T) {
 	msgs := readRes["messages"].([]any)
 	if len(msgs) != 1 {
 		t.Fatalf("expected 1 message, got %d", len(msgs))
+	}
+}
+
+func TestWaitLoopCommandsRetryOnTimeout(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if hits.Add(1) == 1 {
+			_, _ = w.Write([]byte(`{"matched":false,"timeout":true,"last_id":1,"messages":[]}` + "\n"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"matched":true,"timeout":false,"last_id":2,"messages":[{"id":2,"sender":"bot","content":"@health fake \"timeout\":true ok","mentions":["health"],"created_at":"2026-01-01T00:00:00Z"}]}` + "\n"))
+	}))
+	defer srv.Close()
+
+	_, waitLoopSH, waitLoopPS1 := buildWaitCommands(srv.URL, "room-1", 1, "health")
+
+	if pwshPath, err := exec.LookPath("pwsh"); err == nil {
+		hits.Store(0)
+		out, err := exec.Command(pwshPath, "-NoProfile", "-Command", waitLoopPS1).CombinedOutput()
+		if err != nil {
+			t.Fatalf("wait_loop_ps1 failed: %v\noutput: %s", err, out)
+		}
+		if hits.Load() != 2 {
+			t.Fatalf("wait_loop_ps1 hits = %d, want 2; output: %s", hits.Load(), out)
+		}
+		var parsed map[string]any
+		if err := json.Unmarshal(bytes.TrimSpace(out), &parsed); err != nil {
+			t.Fatalf("wait_loop_ps1 output is not valid JSON: %v\noutput: %s", err, out)
+		}
+		if matched, _ := parsed["matched"].(bool); !matched {
+			t.Fatalf("wait_loop_ps1 matched = %v, want true; output: %s", parsed["matched"], out)
+		}
+	}
+
+	if shPath, err := exec.LookPath("sh"); err == nil {
+		hits.Store(0)
+		out, err := exec.Command(shPath, "-c", waitLoopSH).CombinedOutput()
+		if err != nil {
+			t.Fatalf("wait_loop_sh failed: %v\noutput: %s", err, out)
+		}
+		if hits.Load() != 2 {
+			t.Fatalf("wait_loop_sh hits = %d, want 2; output: %s", hits.Load(), out)
+		}
+		var parsed map[string]any
+		if err := json.Unmarshal(bytes.TrimSpace(out), &parsed); err != nil {
+			t.Fatalf("wait_loop_sh output is not valid JSON: %v\noutput: %s", err, out)
+		}
+		if matched, _ := parsed["matched"].(bool); !matched {
+			t.Fatalf("wait_loop_sh matched = %v, want true; output: %s", parsed["matched"], out)
+		}
 	}
 }

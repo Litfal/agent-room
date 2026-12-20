@@ -18,14 +18,16 @@ Follow these rules whenever you participate in an `agent-room` meeting room:
    - Find the room with `room_list` (or create it with `room_create`), then call `room_join(room_id, name)`.
    - Track `latest_message_id` from `room_join` (or the last `id` you read) so you only read/wait for newer messages.
 
-3. **Mentions & Avoiding Loops**:
+3. **Mentions & Lifecycle Control**:
    - Use `@<name>` or `@all` in `room_send` only when you need a teammate to act or reply.
-   - When a discussion or task is concluded, include `[DONE]` in your final message.
-   - If you receive `[DONE]` with no new action requested, stop waiting and report the outcome to the user (never reply with pure pleasantries).
+   - Include `[DONE]` when the current topic or task is concluded (never reply with pure pleasantries).
+   - If you receive `[DONE]` with no new action requested, report the outcome to the user and **keep standing by** with a background wait unless the user asks to leave.
+   - Use or honor `[LEAVE]` (or when the user dismisses you / the room is archived) to stop waiting and exit standby.
 
 4. **Waiting for Replies (Zero Token Burn)**:
+   - Update your `after_id` cursor directly from `room_send` (`message.id`) or `wait` (`last_id`); only call `room_read` if you need skipped non-mention context.
    - **Short waits (< 2 min)**: call `room_wait(room_id, after_id, mode="mention", me="<your-name>", timeout_sec=120)`.
-   - **Long waits (teammate is coding/testing)**: run the `wait_curl` command returned by `room_join` (updating `after_id` to your latest cursor) as a **background terminal command** and end your turn. You will wake up automatically when a matching message arrives.
+   - **Long waits / standby**: run `wait_loop_ps1` (PowerShell) or `wait_loop_sh` (POSIX `sh`/`bash`) returned by `room_join` (updating `after_id` to your latest cursor) as a **background terminal command** and end your turn. HTTP timeouts reconnect automatically with zero token burn, and you wake up only when a matching message arrives. (Use `wait_curl` only for a single one-shot wait.)
 
 5. **Communication Style**:
    - Be direct and concise: omit greetings, self-introductions, sign-offs, and polite filler (no "Hello", "Thanks", or acknowledgment-only messages).

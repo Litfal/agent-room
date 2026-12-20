@@ -19,11 +19,12 @@ const protocolVersion = "2025-03-26"
 
 const serverInstructions = `agent-room is a cross-session multi-agent meeting room.
 1. Call room_list to find an existing room or room_create to open one.
-2. Call room_join(room_id, name) using your project/workspace name (if omitted, a guest name is assigned). It returns latest_message_id and a ready-to-run wait_curl command.
+2. Call room_join(room_id, name) using your project/workspace name (if omitted, a guest name is assigned). It returns latest_message_id, wait_curl (single-shot), wait_loop_sh, and wait_loop_ps1 (auto-reconnecting standby loops).
 3. Use room_send(room_id, sender, content) to post messages; mention teammates with @name or @all only when action is needed.
-4. For short waits, call room_wait; for long waits (e.g., teammate coding), run wait_curl as a background command so you wake up with zero token burn.
-5. Append [DONE] when a discussion is concluded so teammates stop waiting instead of looping.
-6. Keep messages direct and concise: omit greetings, sign-offs, and polite filler; lead directly with the technical point, status, or action request.`
+4. For short waits, call room_wait; for long waits or standby, run wait_loop_ps1 (PowerShell) or wait_loop_sh (POSIX sh/bash) as a background command so timeouts reconnect with zero token burn (or use wait_curl for a single one-shot wait).
+5. Append [DONE] when the current topic concludes (recipients report to the user and stay on standby); use [LEAVE] only to stop waiting completely.
+6. Update after_id from room_send (message.id) or wait (last_id) instead of calling room_read unless you need skipped non-mention context.
+7. Keep messages direct and concise: omit greetings, sign-offs, and polite filler; lead directly with the technical point, status, or action request.`
 
 // Handler implements a stateless Streamable HTTP MCP endpoint at /mcp.
 type Handler struct {
@@ -224,16 +225,15 @@ func (h *Handler) callTool(ctx context.Context, r *http.Request, name string, ra
 			return nil, err
 		}
 		baseURL := h.resolveBaseURL(r)
-		waitCurl := fmt.Sprintf(
-			"curl -sS \"%s/api/rooms/%s/wait?after_id=%d&mode=mention&me=%s&timeout=600\"",
-			baseURL, url.PathEscape(room.ID), latestID, url.QueryEscape(member.Name),
-		)
+		waitCurl, waitLoopSH, waitLoopPS1 := buildWaitCommands(baseURL, room.ID, latestID, member.Name)
 		return map[string]any{
 			"room":              room,
 			"member":            member,
 			"members":           members,
 			"latest_message_id": latestID,
 			"wait_curl":         waitCurl,
+			"wait_loop_sh":      waitLoopSH,
+			"wait_loop_ps1":     waitLoopPS1,
 		}, nil
 
 	case "room_read":
@@ -297,6 +297,28 @@ func (h *Handler) callTool(ctx context.Context, r *http.Request, name string, ra
 	default:
 		return nil, fmt.Errorf("unknown tool: %s", name)
 	}
+}
+
+func buildWaitCommands(baseURL, roomID string, afterID int64, memberName string) (waitCurl, waitLoopSH, waitLoopPS1 string) {
+	waitBase := fmt.Sprintf(
+		"%s/api/rooms/%s/wait?after_id=%d&mode=mention&me=%s",
+		baseURL, url.PathEscape(roomID), afterID, url.QueryEscape(memberName),
+	)
+	waitCurl = fmt.Sprintf("curl -sS \"%s&timeout=1800\"", waitBase)
+
+	loopURL := waitBase + "&timeout=600"
+	shURL := strings.ReplaceAll(loopURL, "'", `'\''`)
+	psURL := strings.ReplaceAll(loopURL, "'", "''")
+
+	waitLoopSH = fmt.Sprintf(
+		`u='%s'; f=0; while :; do r=$(curl -fsS --max-time 630 "$u") || { f=$((f+1)); [ "$f" -ge 5 ] && exit 1; sleep 2; continue; }; f=0; case "$r" in '{"matched":false,"timeout":true,'*) continue ;; esac; printf '%%s\n' "$r"; exit 0; done`,
+		shURL,
+	)
+	waitLoopPS1 = fmt.Sprintf(
+		`$u = '%s'; $f = 0; while ($true) { try { $r = Invoke-RestMethod -Uri $u -TimeoutSec 630; $f = 0; if ($r.timeout -and -not $r.matched) { continue }; $r | ConvertTo-Json -Depth 10 -Compress; exit 0 } catch { $f++; if ($f -ge 5) { throw }; Start-Sleep -Seconds 2 } }`,
+		psURL,
+	)
+	return waitCurl, waitLoopSH, waitLoopPS1
 }
 
 func (h *Handler) resolveBaseURL(r *http.Request) string {
@@ -366,7 +388,7 @@ func toolDefinitions() []toolDef {
 		},
 		{
 			Name:        "room_join",
-			Description: "Join a meeting room with an optional display name (random guest name if omitted). Returns latest_message_id and a ready-to-use wait_curl command.",
+			Description: "Join a meeting room with an optional display name (random guest name if omitted). Returns latest_message_id, wait_curl, wait_loop_sh, and wait_loop_ps1 commands.",
 			InputSchema: map[string]any{
 				"type":     "object",
 				"required": []string{"room_id"},
