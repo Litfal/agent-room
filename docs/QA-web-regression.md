@@ -95,7 +95,7 @@ FATAL:mojo\public\cpp\platform\platform_channel.cc:112] Check failed: . : 存取
 
 ### QA-04 為什麼最關鍵
 
-這是 `5dc378a` 引入的回歸。`renderMainHeader()` 會被 SSE `room_updated` **獨立呼叫**（`main.ts:598`），
+這是 `5dc378a` 引入的回歸。`renderMainHeader()` 會被 SSE `room_updated` **獨立呼叫**（`main.ts:605`），
 不經過 `render()`。而 `#menu-btn` 的 click listener 只在 `render()` 內綁定，
 所以 header 被 `innerHTML` 重建後按鈕就死了。
 
@@ -182,7 +182,8 @@ QA-18  清空後 localStorage 應無此 key，實際 "guest-dc63"
 3. `web/dist` 不是 commit 的（在 `.gitignore` 內），所以**跑 QA 前一定要先 build**，
    否則測到的是舊 bundle——這點很陰險，因為腳本不會報錯，只會給你過期的結論。
 4. 測試之間用 `freshApp()` 隔離。不要假設前一項結束時頁面是乾淨的：
-   QA-04 會故意把 ☰ 弄壞，沒隔離的話 QA-05 之後會全部級聯失敗。
+   歷史上 QA-04 曾故意把 ☰ 弄壞，沒隔離的話 QA-05 之後會全部級聯失敗；
+   P0 修復後該前提已不成立，但約定保留。
 5. identity 類檢查（QA-14~18）需要真正空白的 localStorage，
    所以 `freshApp({ clearStorage: true })` 會先 `localStorage.clear()` 再重載。
 6. **新增回歸檢查時，務必用 `redgreen.mjs` 驗證它會紅。**
