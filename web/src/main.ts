@@ -513,14 +513,26 @@ function closeSSE(): void {
   }
 }
 
-function isMobileLayout(): boolean {
-  return window.matchMedia('(max-width: 768px)').matches;
+// Touch-primary devices (phones/tablets) use the send button; Enter inserts a
+// newline. Width-based layout (drawer, CSS) stays governed by the media query.
+function isTouchPrimary(): boolean {
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
+function composerPlaceholder(): string {
+  return isTouchPrimary()
+    ? '輸入訊息... 可使用 @ 提及成員'
+    : '輸入訊息... 可使用 @ 提及成員或 @all (Enter 送出，Shift+Enter 換行)';
 }
 
 function setSidebarOpen(open: boolean): void {
   const sidebar = document.querySelector<HTMLElement>('.sidebar');
   if (!sidebar) return;
   sidebar.classList.toggle('open', open);
+  document.querySelectorAll<HTMLButtonElement>('.menu-btn').forEach((btn) => {
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', open ? '關閉房間選單' : '開啟房間選單');
+  });
   let backdrop = document.getElementById('sidebar-backdrop');
   if (open && !backdrop) {
     backdrop = document.createElement('div');
@@ -532,6 +544,21 @@ function setSidebarOpen(open: boolean): void {
     backdrop.remove();
   }
 }
+
+// Escape closes the drawer; leaving the mobile breakpoint cleans up stale
+// drawer state and refreshes the composer placeholder for the new layout.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.querySelector('.sidebar.open')) {
+    setSidebarOpen(false);
+  }
+});
+
+const mobileBreakpointMq = window.matchMedia('(max-width: 768px)');
+mobileBreakpointMq.addEventListener('change', () => {
+  if (!mobileBreakpointMq.matches) setSidebarOpen(false);
+  const ta = document.getElementById('composer-input') as HTMLTextAreaElement | null;
+  if (ta) ta.placeholder = composerPlaceholder();
+});
 
 function openSSE(roomId: string): void {
   closeSSE();
@@ -677,7 +704,7 @@ function renderMainHeader(): void {
   if (!header || !state.activeRoom) return;
   const r = state.activeRoom;
   header.innerHTML = `
-    <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單">☰</button>
+    <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false">☰</button>
     <div class="room-meta">
       <h2>${escapeHtml(r.name)} <span class="badge">#${escapeHtml(r.id)}</span></h2>
       <p>${escapeHtml(r.topic || '未設定會議主題')}</p>
@@ -928,14 +955,14 @@ function render(): void {
             <div class="composer-wrap">
               <div id="mention-autocomplete" class="autocomplete" style="display:none;"></div>
               <div class="composer">
-                <textarea id="composer-input" class="input" rows="2" placeholder="${isMobileLayout() ? '輸入訊息... 可使用 @ 提及成員' : '輸入訊息... 可使用 @ 提及成員或 @all (Enter 送出，Shift+Enter 換行)'}"></textarea>
+                <textarea id="composer-input" class="input" rows="2" placeholder="${composerPlaceholder()}"></textarea>
                 <button id="send-btn" class="btn btn-primary">送出</button>
               </div>
             </div>
           `
             : `
             <div class="mobile-topbar">
-              <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單">☰</button>
+              <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false">☰</button>
               <span class="brand">agent-room</span>
             </div>
             <div class="empty-state">請選擇或建立一個會議室</div>
@@ -970,6 +997,7 @@ function render(): void {
   }
 
   document.getElementById('new-room-btn')?.addEventListener('click', () => {
+    setSidebarOpen(false);
     state.showCreateModal = true;
     render();
     (document.getElementById('new-room-name') as HTMLInputElement | null)?.focus();
@@ -980,6 +1008,7 @@ function render(): void {
   });
 
   document.getElementById('open-setup-btn')?.addEventListener('click', () => {
+    setSidebarOpen(false);
     void openSetupModal();
   });
 
@@ -1074,8 +1103,8 @@ function render(): void {
     }
 
     if (e.key === 'Enter' && !e.shiftKey) {
-      if (isMobileLayout()) {
-        // On mobile keyboards Enter inserts a newline; use the send button to submit.
+      if (isTouchPrimary()) {
+        // Touch keyboards: Enter inserts a newline; use the send button to submit.
         return;
       }
       e.preventDefault();

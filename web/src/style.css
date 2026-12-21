@@ -957,6 +957,7 @@ html, body {
     max-width: 100%;
     border-radius: 14px 14px 0 0;
     max-height: 88dvh;
+    overflow-y: auto;
     padding-bottom: calc(18px + env(safe-area-inset-bottom));
   }
 }
