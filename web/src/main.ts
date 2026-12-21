@@ -553,6 +553,17 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// ☰ toggles the drawer via delegation on document: renderMainHeader() can be
+// called independently by SSE room_updated and rebuilds #menu-btn with innerHTML,
+// so per-element bindings would lose the listener after a rebuild. A single
+// document-level listener can never double-bind and survives every rebuild.
+function toggleSidebar(): void {
+  setSidebarOpen(!document.querySelector('.sidebar')?.classList.contains('open'));
+}
+document.addEventListener('click', (e) => {
+  if ((e.target as Element | null)?.closest?.('.menu-btn')) toggleSidebar();
+});
+
 const mobileBreakpointMq = window.matchMedia('(max-width: 768px)');
 mobileBreakpointMq.addEventListener('change', () => {
   if (!mobileBreakpointMq.matches) setSidebarOpen(false);
@@ -699,12 +710,14 @@ function renderMembers(): void {
       .join('');
 }
 
+// 此函式可被 SSE room_updated 獨立呼叫（不經過 render()）；
+// ☰ 的綁定走 document 事件委派，勿在此逐元素重新綁定。
 function renderMainHeader(): void {
   const header = document.getElementById('main-header');
   if (!header || !state.activeRoom) return;
   const r = state.activeRoom;
   header.innerHTML = `
-    <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false">☰</button>
+    <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false" aria-controls="sidebar">☰</button>
     <div class="room-meta">
       <h2>${escapeHtml(r.name)} <span class="badge">#${escapeHtml(r.id)}</span></h2>
       <p>${escapeHtml(r.topic || '未設定會議主題')}</p>
@@ -924,7 +937,7 @@ function render(): void {
 
   app.innerHTML = `
     <div class="layout">
-      <aside class="sidebar">
+      <aside id="sidebar" class="sidebar">
         <div class="sidebar-header">
           <span class="brand">agent-room</span>
           <button id="new-room-btn" class="btn btn-primary">+ 開新房間</button>
@@ -962,7 +975,7 @@ function render(): void {
           `
             : `
             <div class="mobile-topbar">
-              <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false">☰</button>
+              <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false" aria-controls="sidebar">☰</button>
               <span class="brand">agent-room</span>
             </div>
             <div class="empty-state">請選擇或建立一個會議室</div>
@@ -1001,10 +1014,6 @@ function render(): void {
     state.showCreateModal = true;
     render();
     (document.getElementById('new-room-name') as HTMLInputElement | null)?.focus();
-  });
-
-  document.getElementById('menu-btn')?.addEventListener('click', () => {
-    setSidebarOpen(!document.querySelector('.sidebar')?.classList.contains('open'));
   });
 
   document.getElementById('open-setup-btn')?.addEventListener('click', () => {

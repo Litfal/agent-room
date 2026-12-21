@@ -839,7 +839,10 @@ html, body {
     width: min(84vw, 320px);
     z-index: 40;
     transform: translateX(-102%);
-    transition: transform 0.22s ease;
+    /* Closed drawer leaves the tab order and accessibility tree; the delayed
+       visibility change lets the slide-out animation finish first. */
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+    visibility: hidden;
     border-right: 1px solid var(--border);
     box-shadow: 8px 0 32px rgba(0, 0, 0, 0.5);
     padding-top: env(safe-area-inset-top);
@@ -847,6 +850,8 @@ html, body {
 
   .sidebar.open {
     transform: translateX(0);
+    transition: transform 0.22s ease;
+    visibility: visible;
   }
 
   .sidebar-backdrop {
@@ -873,7 +878,14 @@ html, body {
 
   .main-header {
     padding: 10px 12px;
+    padding-top: calc(10px + env(safe-area-inset-top));
     gap: 8px;
+  }
+
+  /* viewport-fit=cover: keep the main area away from notch/rounded-corner insets */
+  .main {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   .room-meta {
