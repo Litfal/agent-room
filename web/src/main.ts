@@ -55,6 +55,7 @@ interface State {
   showCreateModal: boolean;
   mentionFilter: string | null;
   mentionIndex: number;
+  sidebarOpen: boolean;
 }
 
 const state: State = {
@@ -69,6 +70,7 @@ const state: State = {
   showCreateModal: false,
   mentionFilter: null,
   mentionIndex: 0,
+  sidebarOpen: false,
 };
 
 let sse: EventSource | null = null;
@@ -525,10 +527,18 @@ function composerPlaceholder(): string {
     : '輸入訊息... 可使用 @ 提及成員或 @all (Enter 送出，Shift+Enter 換行)';
 }
 
+// Drawer open/close has a single source of truth: state.sidebarOpen. setSidebarOpen()
+// only writes the state; applySidebarState() projects it onto the current DOM, so any
+// render() rebuild re-syncs instead of silently losing .open.
 function setSidebarOpen(open: boolean): void {
+  state.sidebarOpen = open;
+  applySidebarState();
+}
+
+function applySidebarState(): void {
+  const open = state.sidebarOpen;
   const sidebar = document.querySelector<HTMLElement>('.sidebar');
-  if (!sidebar) return;
-  sidebar.classList.toggle('open', open);
+  if (sidebar) sidebar.classList.toggle('open', open);
   document.querySelectorAll<HTMLButtonElement>('.menu-btn').forEach((btn) => {
     btn.setAttribute('aria-expanded', String(open));
     btn.setAttribute('aria-label', open ? '關閉房間選單' : '開啟房間選單');
@@ -545,10 +555,9 @@ function setSidebarOpen(open: boolean): void {
   }
 }
 
-// Escape closes the drawer; leaving the mobile breakpoint cleans up stale
-// drawer state and refreshes the composer placeholder for the new layout.
+// Escape closes the drawer; leaving the mobile breakpoint cleans up stale drawer state.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && document.querySelector('.sidebar.open')) {
+  if (e.key === 'Escape' && state.sidebarOpen) {
     setSidebarOpen(false);
   }
 });
@@ -558,7 +567,7 @@ document.addEventListener('keydown', (e) => {
 // so per-element bindings would lose the listener after a rebuild. A single
 // document-level listener can never double-bind and survives every rebuild.
 function toggleSidebar(): void {
-  setSidebarOpen(!document.querySelector('.sidebar')?.classList.contains('open'));
+  setSidebarOpen(!state.sidebarOpen);
 }
 document.addEventListener('click', (e) => {
   if ((e.target as Element | null)?.closest?.('.menu-btn')) toggleSidebar();
@@ -567,6 +576,12 @@ document.addEventListener('click', (e) => {
 const mobileBreakpointMq = window.matchMedia('(max-width: 768px)');
 mobileBreakpointMq.addEventListener('change', () => {
   if (!mobileBreakpointMq.matches) setSidebarOpen(false);
+});
+
+// composerPlaceholder() is keyed on (pointer: coarse), not viewport width, so the
+// placeholder only needs refreshing when the pointer media query changes.
+const pointerMq = window.matchMedia('(pointer: coarse)');
+pointerMq.addEventListener('change', () => {
   const ta = document.getElementById('composer-input') as HTMLTextAreaElement | null;
   if (ta) ta.placeholder = composerPlaceholder();
 });
@@ -657,6 +672,7 @@ function autoResizeComposer(): void {
   const ta = document.getElementById('composer-input') as HTMLTextAreaElement | null;
   if (!ta) return;
   ta.style.height = 'auto';
+  // Cap mirrors .composer textarea { max-height: 150px } in style.css — keep in sync.
   ta.style.height = `${Math.min(ta.scrollHeight, 150)}px`;
 }
 
@@ -717,7 +733,7 @@ function renderMainHeader(): void {
   if (!header || !state.activeRoom) return;
   const r = state.activeRoom;
   header.innerHTML = `
-    <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false" aria-controls="sidebar">☰</button>
+    <button id="menu-btn" class="btn menu-btn" type="button" aria-label="${state.sidebarOpen ? '關閉房間選單' : '開啟房間選單'}" aria-expanded="${state.sidebarOpen}" aria-controls="sidebar">☰</button>
     <div class="room-meta">
       <h2>${escapeHtml(r.name)} <span class="badge">#${escapeHtml(r.id)}</span></h2>
       <p>${escapeHtml(r.topic || '未設定會議主題')}</p>
@@ -770,6 +786,9 @@ function updateActiveDot(): void {
   const list = document.getElementById('messages-list');
   const rail = document.getElementById('dot-rail');
   if (!list || !rail || state.messages.length === 0) return;
+  // The rail is display:none under the mobile media query (offsetParent is null for
+  // hidden elements); skip the per-message layout reads entirely.
+  if (!rail.offsetParent) return;
 
   const listRect = list.getBoundingClientRect();
   const focusY = listRect.top + listRect.height * 0.45;
@@ -975,7 +994,7 @@ function render(): void {
           `
             : `
             <div class="mobile-topbar">
-              <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單" aria-expanded="false" aria-controls="sidebar">☰</button>
+              <button id="menu-btn" class="btn menu-btn" type="button" aria-label="${state.sidebarOpen ? '關閉房間選單' : '開啟房間選單'}" aria-expanded="${state.sidebarOpen}" aria-controls="sidebar">☰</button>
               <span class="brand">agent-room</span>
             </div>
             <div class="empty-state">請選擇或建立一個會議室</div>
@@ -1131,6 +1150,10 @@ function render(): void {
       updateActiveDot();
     });
   });
+
+  // render() rebuilds #app and with it .sidebar; re-project the drawer state so the
+  // fresh DOM matches state.sidebarOpen instead of silently dropping .open.
+  applySidebarState();
 }
 
 async function init(): Promise<void> {
