@@ -33,6 +33,7 @@ html, body {
   display: grid;
   grid-template-columns: 280px 1fr;
   height: 100vh;
+  height: 100dvh;
 }
 
 .sidebar {
@@ -795,13 +796,167 @@ html, body {
   z-index: 100;
 }
 
-@media (max-width: 760px) {
+.menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  padding: 6px 10px;
+}
+
+.mobile-topbar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  padding-top: calc(10px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  html, body {
+    font-size: 15px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   .layout {
     grid-template-columns: 1fr;
-    grid-template-rows: 220px 1fr;
+    grid-template-rows: 1fr;
   }
+
+  /* Sidebar becomes an off-canvas drawer */
   .sidebar {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(84vw, 320px);
+    z-index: 40;
+    transform: translateX(-102%);
+    transition: transform 0.22s ease;
+    border-right: 1px solid var(--border);
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.5);
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(0, 0, 0, 0.55);
+  }
+
+  .menu-btn {
+    display: inline-flex;
+  }
+
+  .mobile-topbar {
+    display: flex;
+  }
+
+  /* Hide hover-only dot navigation on touch screens */
+  .dot-rail,
+  .dot-tooltip {
+    display: none !important;
+  }
+
+  .main-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .room-meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .room-meta h2 {
+    font-size: 15px;
+  }
+
+  .members-bar {
+    padding: 6px 12px;
+  }
+
+  .messages {
+    padding: 12px 10px;
+    gap: 10px;
+  }
+
+  .msg {
+    padding: 9px 11px;
+  }
+
+  /* Prevent iOS auto-zoom and enlarge touch targets */
+  .input,
+  .composer textarea {
+    font-size: 16px;
+  }
+
+  .btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  .setup-tab {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .composer-wrap {
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .composer textarea {
+    min-height: 44px;
+  }
+
+  .autocomplete {
+    bottom: 66px;
+    left: 10px;
+    right: 10px;
+    min-width: 0;
+  }
+
+  .autocomplete-item {
+    padding: 10px 12px;
+  }
+
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    text-align: center;
+  }
+
+  /* Modals become bottom sheets */
+  .modal-backdrop {
+    align-items: flex-end;
+  }
+
+  .modal,
+  .modal-wide {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 14px 14px 0 0;
+    max-height: 88dvh;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
   }
 }

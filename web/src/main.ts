@@ -513,6 +513,26 @@ function closeSSE(): void {
   }
 }
 
+function isMobileLayout(): boolean {
+  return window.matchMedia('(max-width: 768px)').matches;
+}
+
+function setSidebarOpen(open: boolean): void {
+  const sidebar = document.querySelector<HTMLElement>('.sidebar');
+  if (!sidebar) return;
+  sidebar.classList.toggle('open', open);
+  let backdrop = document.getElementById('sidebar-backdrop');
+  if (open && !backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'sidebar-backdrop';
+    backdrop.className = 'sidebar-backdrop';
+    backdrop.addEventListener('click', () => setSidebarOpen(false));
+    document.body.appendChild(backdrop);
+  } else if (!open && backdrop) {
+    backdrop.remove();
+  }
+}
+
 function openSSE(roomId: string): void {
   closeSSE();
   sse = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/events`);
@@ -587,11 +607,19 @@ async function selectRoom(roomId: string): Promise<void> {
   render();
   openSSE(roomId);
   scrollMessagesToBottom();
+  setSidebarOpen(false);
 }
 
 function scrollMessagesToBottom(): void {
   const list = document.getElementById('messages-list');
   if (list) list.scrollTop = list.scrollHeight;
+}
+
+function autoResizeComposer(): void {
+  const ta = document.getElementById('composer-input') as HTMLTextAreaElement | null;
+  if (!ta) return;
+  ta.style.height = 'auto';
+  ta.style.height = `${Math.min(ta.scrollHeight, 150)}px`;
 }
 
 function getMentionCandidates(): string[] {
@@ -649,6 +677,7 @@ function renderMainHeader(): void {
   if (!header || !state.activeRoom) return;
   const r = state.activeRoom;
   header.innerHTML = `
+    <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單">☰</button>
     <div class="room-meta">
       <h2>${escapeHtml(r.name)} <span class="badge">#${escapeHtml(r.id)}</span></h2>
       <p>${escapeHtml(r.topic || '未設定會議主題')}</p>
@@ -662,6 +691,10 @@ function renderMainHeader(): void {
       <button id="archive-btn" class="btn">${r.archived ? '取消歸檔' : '歸檔房間'}</button>
     </div>
   `;
+
+  document.getElementById('menu-btn')?.addEventListener('click', () => {
+    setSidebarOpen(!document.querySelector('.sidebar')?.classList.contains('open'));
+  });
 
   const nameInput = document.getElementById('human-name-input') as HTMLInputElement | null;
   nameInput?.addEventListener('change', async () => {
@@ -899,12 +932,18 @@ function render(): void {
             <div class="composer-wrap">
               <div id="mention-autocomplete" class="autocomplete" style="display:none;"></div>
               <div class="composer">
-                <textarea id="composer-input" class="input" rows="2" placeholder="輸入訊息... 可使用 @ 提及成員或 @all (Enter 送出，Shift+Enter 換行)"></textarea>
+                <textarea id="composer-input" class="input" rows="2" placeholder="${isMobileLayout() ? '輸入訊息... 可使用 @ 提及成員' : '輸入訊息... 可使用 @ 提及成員或 @all (Enter 送出，Shift+Enter 換行)'}"></textarea>
                 <button id="send-btn" class="btn btn-primary">送出</button>
               </div>
             </div>
           `
-            : `<div class="empty-state">請從左側選擇或建立一個會議室</div>`
+            : `
+            <div class="mobile-topbar">
+              <button id="menu-btn" class="btn menu-btn" aria-label="開啟房間選單">☰</button>
+              <span class="brand">agent-room</span>
+            </div>
+            <div class="empty-state">請選擇或建立一個會議室</div>
+          `
         }
       </main>
     </div>
@@ -938,6 +977,10 @@ function render(): void {
     state.showCreateModal = true;
     render();
     (document.getElementById('new-room-name') as HTMLInputElement | null)?.focus();
+  });
+
+  document.getElementById('menu-btn')?.addEventListener('click', () => {
+    setSidebarOpen(!document.querySelector('.sidebar')?.classList.contains('open'));
   });
 
   document.getElementById('open-setup-btn')?.addEventListener('click', () => {
@@ -981,6 +1024,7 @@ function render(): void {
     const roomId = state.selectedRoomId;
     const sender = state.humanName.trim() || 'human';
     composer.value = '';
+    autoResizeComposer();
     state.mentionFilter = null;
     renderAutocomplete();
     if (!state.members.some((m) => m.name === sender)) {
@@ -994,6 +1038,7 @@ function render(): void {
   };
 
   composer?.addEventListener('input', () => {
+    autoResizeComposer();
     const before = composer.value.slice(0, composer.selectionStart);
     const match = before.match(/@([A-Za-z0-9_.\-\u4e00-\u9fff]*)$/);
     if (match) {
@@ -1033,6 +1078,10 @@ function render(): void {
     }
 
     if (e.key === 'Enter' && !e.shiftKey) {
+      if (isMobileLayout()) {
+        // On mobile keyboards Enter inserts a newline; use the send button to submit.
+        return;
+      }
       e.preventDefault();
       void doSend();
     }
