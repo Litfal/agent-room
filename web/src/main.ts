@@ -692,10 +692,6 @@ function renderMainHeader(): void {
     </div>
   `;
 
-  document.getElementById('menu-btn')?.addEventListener('click', () => {
-    setSidebarOpen(!document.querySelector('.sidebar')?.classList.contains('open'));
-  });
-
   const nameInput = document.getElementById('human-name-input') as HTMLInputElement | null;
   nameInput?.addEventListener('change', async () => {
     const next = nameInput.value.trim();
