@@ -60,21 +60,22 @@ FATAL:mojo\public\cpp\platform\platform_channel.cc:112] Check failed: . : 存取
 每項在 `qa/drawer-qa.mjs` 都標了 `expect`。`expect: fail` 代表「**目前預期會失敗**」，
 對應 code review 的待修發現；腳本會雙向驗證——該過的不過、該掛的沒掛，都算問題。
 修好之後記得把對應項的 `expect` 改成 `'pass'`。
+**目前狀態：P0（QA-04）、P1（QA-11）、P3（QA-12）均已修復，19 項全部 `expect: pass`。**
 
 | ID | 項目 | 期待 | 類型 | 守護的 commit / 發現 |
 |----|------|------|------|---------------------|
 | QA-01 | 空狀態：`.mobile-topbar` 的 ☰ 可開啟抽屜，並建立 backdrop | PASS | E2E | `cf14e7e` |
 | QA-02 | 已選房間：`#main-header` 的 ☰ 可開啟抽屜 | PASS | E2E | `5dc378a`（修雙重綁定） |
 | QA-03 | 已選房間：☰ 可**關閉**抽屜（toggle 往返），backdrop 被移除 | PASS | E2E | `5dc378a` |
-| **QA-04** | **房間更新（SSE `room_updated`）後 ☰ 仍可開啟抽屜** | **FAIL** | E2E | **P0 — `5dc378a` 引入的回歸，待修** |
+| QA-04 | 房間更新（SSE `room_updated`）後 ☰ 仍可開啟抽屜 | PASS | E2E | P0 — 已修：☰ 改走 document 事件委派 |
 | QA-05 | Escape 關閉抽屜並移除 backdrop | PASS | E2E | `5ea0416` |
 | QA-06 | 點擊 backdrop 關閉抽屜 | PASS | E2E | `cf14e7e` |
 | QA-07 | `aria-expanded` / `aria-label` 隨抽屜狀態同步 | PASS | E2E | `5ea0416` |
 | QA-08 | 離開 mobile breakpoint 後清除 stale `.open` 與 backdrop | PASS | E2E | `5ea0416` |
 | QA-09 | touch（`pointer: coarse`）下 Enter 不自動送出、內容保留 | PASS | E2E | `5ea0416` |
 | QA-10 | fine pointer 下 Enter 仍送出 | PASS | E2E | `5ea0416` |
-| **QA-11** | **抽屜關閉時不留在 tab 順序（`visibility: hidden` 或 `inert`）** | **FAIL** | E2E | **P1 — 待修** |
-| QA-12 | mobile media query 內 `.main-header` 含 `env(safe-area-inset-top)` | **FAIL** | 靜態 | **P3 — 待修** |
+| QA-11 | 抽屜關閉時不留在 tab 順序（`visibility: hidden` 或 `inert`） | PASS | E2E | P1 — 已修：關閉時 `visibility: hidden`＋`id`／`aria-controls` |
+| QA-12 | mobile media query 內 `.main-header` 含 `env(safe-area-inset-top)` | PASS | 靜態 | P3 — 已修：`.main-header`／`.main` 套用 safe-area insets |
 | QA-13 | `index.html` 的 `theme-color` 與 CSS `--bg` 一致 | PASS | 靜態 | `cf14e7e` |
 | QA-14 | 空名稱進入房間：不呼叫 join、不產生 `guest-XXXX` | PASS | E2E | `e28ff05` |
 | QA-15 | 名稱輸入框 placeholder 為「預設 human」 | PASS | E2E | `e28ff05` |
@@ -101,6 +102,10 @@ FATAL:mojo\public\cpp\platform\platform_channel.cc:112] Check failed: . : 存取
 觸發路徑完全在手機 UI 自己手上：點「歸檔房間」→ `updateRoom` →
 `internal/api/api.go:135` 發布 `room_updated` → `renderMainHeader()`。
 而在 mobile 上房間清單**只能**透過抽屜進出，此時使用者會走進死路。
+
+**修法（已套用）**：☰ 的綁定改為 document 層級事件委派（`toggleSidebar()`＋委派 listener，
+與 Escape 的 keydown 委派並列），並刪除 `render()` 內的逐元素綁定。委派一次綁定、
+結構上排除雙重綁定，且免疫 `renderMainHeader()` 的 `innerHTML` 重建。
 
 測試內建兩道防護避免空過：
 
@@ -172,7 +177,7 @@ QA-18  清空後 localStorage 應無此 key，實際 "guest-dc63"
 ## 5. 維護約定
 
 1. **新增抽屜／header／身分相關行為時，先在這裡加一行**，再寫程式碼。
-2. 修好 P0 / P1 / P3 後，把 `qa/drawer-qa.mjs` 裡對應項的 `expect` 從 `'fail'` 改成 `'pass'`，
+2. 修好某個 `expect: fail` 項目後，把 `qa/drawer-qa.mjs` 裡對應項的 `expect` 改成 `'pass'`，
    並更新本檔案表格的「期待」欄。若不改，腳本會報 `與預期不符` 並回 exit 1。
 3. `web/dist` 不是 commit 的（在 `.gitignore` 內），所以**跑 QA 前一定要先 build**，
    否則測到的是舊 bundle——這點很陰險，因為腳本不會報錯，只會給你過期的結論。
