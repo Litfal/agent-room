@@ -20,7 +20,7 @@ import { spawn } from 'node:child_process';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -234,7 +234,7 @@ async function handleAPI(req, res, pathname) {
 async function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? '/index.html' : pathname;
   const filePath = join(DIST, rel);
-  if (!filePath.startsWith(DIST)) {
+  if (!filePath.startsWith(DIST + sep)) {
     res.writeHead(403).end('forbidden');
     return;
   }

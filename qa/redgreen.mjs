@@ -38,7 +38,7 @@ const RUNS = [
   },
   {
     rev: 'HEAD',
-    note: '5ea0416 — 三個 fix 都已 landing',
+    note: 'HEAD — drawer 修復（含 P0/P1/P3）皆已 landing',
     only: ['QA-02', 'QA-03', 'QA-14', 'QA-15', 'QA-16', 'QA-17', 'QA-18', 'QA-19'],
     expectRed: [],
   },
@@ -50,6 +50,16 @@ function git(args, opts = {}) {
     throw new Error(`git ${args.join(' ')} failed (${r.status}): ${r.stderr || r.stdout}`);
   }
   return (r.stdout ?? '').trim();
+}
+
+// `git checkout <rev> -- web/src` overwrites the working tree; uncommitted changes
+// there would be silently lost (finally only restores HEAD). Refuse to start dirty.
+const dirty = git(['status', '--porcelain', 'web/src']);
+if (dirty) {
+  console.error('[abort] web/src 有未提交修改，會被本腳本覆蓋：');
+  console.error(dirty);
+  console.error('請先 commit 或 stash 再執行。');
+  process.exit(1);
 }
 
 function run(cmd, args, opts = {}) {
