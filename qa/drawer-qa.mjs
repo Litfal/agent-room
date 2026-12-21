@@ -452,7 +452,7 @@ const drawerOpen = `document.querySelector('.sidebar')?.classList.contains('open
 const backdropExists = `document.getElementById('sidebar-backdrop') !== null`;
 
 // 每項檢查都從乾淨狀態開始，避免前一項的副作用級聯影響後續判定。
-// （QA-04 會故意把 ☰ 弄壞，若不做隔離，QA-05 之後全部會跟著掛。）
+// （歷史上 QA-04 會故意把 ☰ 弄壞；P0 修復後 isolation 仍是所有項目的預設約定。）
 async function freshApp({ selectRoom = false, clearStorage = false } = {}) {
   resetServerState();
   await setViewport(MOBILE);
@@ -528,7 +528,7 @@ async function runChecklist() {
 
   // --- QA-04 P0 核心回歸 ---
   await setupFor('QA-04', () => freshApp({ selectRoom: true }));
-  await check('QA-04', '房間更新（SSE room_updated）後 ☰ 仍可開啟抽屜', 'fail', async () => {
+  await check('QA-04', '房間更新（SSE room_updated）後 ☰ 仍可開啟抽屜', 'pass', async () => {
     // control：同一頁、同一顆按鈕，在房間更新前應正常運作
     await click('#main-header #menu-btn');
     await waitFor(drawerOpen, { timeout: 2000 });
@@ -643,7 +643,7 @@ async function runChecklist() {
 
   // --- QA-11 P1：抽屜關閉時的 tab 可達性 ---
   await setupFor('QA-11', () => freshApp());
-  await check('QA-11', '抽屜關閉時不留在 tab 順序（visibility/inert）', 'fail', async () => {
+  await check('QA-11', '抽屜關閉時不留在 tab 順序（visibility/inert）', 'pass', async () => {
     const st = await cdp.evaluate(`(() => {
       const sb = document.querySelector('.sidebar');
       if (!sb) return null;
@@ -760,7 +760,7 @@ async function runStaticChecks() {
   const mqIdx = css.indexOf('@media (max-width: 768px)');
   const block = mqIdx >= 0 ? css.slice(mqIdx) : '';
 
-  await check('QA-12', 'mobile media query 內 .main-header 含 safe-area-inset-top（P3）', 'fail', async () => {
+  await check('QA-12', 'mobile media query 內 .main-header 含 safe-area-inset-top（P3）', 'pass', async () => {
     assert(mqIdx >= 0, 'style.css 找不到 @media (max-width: 768px)');
     const rule = block.match(/\.main-header\s*\{([^}]*)\}/);
     assert(rule, 'mobile media query 內找不到 .main-header 規則');
