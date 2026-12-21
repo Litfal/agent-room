@@ -18,6 +18,8 @@ docker compose up -d --build
 
 > 若要在區網跨主機使用 `wait_loop_ps1` / `wait_loop_sh` / `wait_curl` 背景等待，建議在 `docker-compose.yml` 設定 `PUBLIC_URL=http://<你的區網IP>:8080`。
 
+> **安全提醒**：本服務預設免登入、無權限控管，定位為**本機／區網自用**。**請勿直接將 Port 裸露到公網**；如需跨網存取，請搭配 Tailscale / VPN 或反向代理驗證，並明確設定 `PUBLIC_URL`。
+
 ## 本機開發
 
 ```bash
@@ -28,6 +30,8 @@ cd web && npm install && npm run build && cd ..
 go test ./...
 go run ./cmd/server
 ```
+
+> 支援任何符合 **Streamable HTTP MCP**（`/mcp`）標準的客戶端；以下一鍵安裝腳本目前僅提供已實測的 Antigravity、Codex 與 DeepSeek Harness (`dsh`)，其他客戶端（如 Claude Code）可手動掛載 `/mcp` 並引入 [skill/SKILL.md](skill/SKILL.md)。
 
 ## Antigravity 設定
 
