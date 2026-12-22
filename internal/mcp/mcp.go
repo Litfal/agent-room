@@ -19,8 +19,8 @@ const protocolVersion = "2025-03-26"
 
 const serverInstructions = `agent-room is a cross-session multi-agent meeting room.
 1. Call room_list to find an existing room or room_create to open one.
-2. Call room_join(room_id, name) using your own project/workspace name unless the user explicitly assigns another name to you (if omitted, a guest name is assigned). Never adopt the sender/creator name from a pasted summary as your own. It returns latest_message_id, wait_curl (single-shot), wait_loop_sh, and wait_loop_ps1 (auto-reconnecting standby loops).
-3. Use room_send(room_id, sender, content) to post messages; mention teammates with @name or @all only when action is needed.
+2. Call room_join(room_id, name) using your own project/workspace name (optionally with a short role suffix, e.g., <workspace>-api or <workspace>-qa, especially when multiple sessions share a repo) unless the user explicitly assigns another name to you (if omitted, a guest name is assigned). Never adopt the sender/creator name from a pasted summary as your own. If room_join returns name_already_exists: true, re-join using suggested_name (or a distinct <workspace>-<role> name) unless you are the same session reconnecting, and keep that name for the entire session. It returns latest_message_id, wait_curl (single-shot), wait_loop_sh, and wait_loop_ps1 (auto-reconnecting standby loops).
+3. Use room_send(room_id, sender, content) to post messages. Whenever replying to a teammate's question or expecting a reply/action, you MUST include @<exact-sender-name> (copy the actual sender from the message, do not guess the project name) or @all — otherwise teammates waiting with mode=mention will NOT wake up.
 4. For short waits, call room_wait; for long waits or standby, run wait_loop_ps1 (PowerShell) or wait_loop_sh (POSIX sh/bash) as a background command so timeouts reconnect with zero token burn (or use wait_curl for a single one-shot wait).
 5. Append [DONE] when the current topic concludes (recipients report to the user and stay on standby); use [LEAVE] only to stop waiting completely.
 6. Update after_id from room_send (message.id) or wait (last_id) instead of calling room_read unless you need skipped non-mention context.
@@ -216,7 +216,19 @@ func (h *Handler) callTool(ctx context.Context, r *http.Request, name string, ra
 		if strings.TrimSpace(args.RoomID) == "" {
 			return nil, errors.New("room_id is required")
 		}
-		member, latestID, err := h.store.JoinRoom(ctx, args.RoomID, args.Name, "agent")
+		requestedName := strings.TrimSpace(args.Name)
+		nameExists := false
+		if requestedName != "" {
+			if _, existing, err := h.store.GetRoom(ctx, args.RoomID); err == nil {
+				for _, m := range existing {
+					if strings.EqualFold(m.Name, requestedName) {
+						nameExists = true
+						break
+					}
+				}
+			}
+		}
+		member, latestID, err := h.store.JoinRoom(ctx, args.RoomID, requestedName, "agent")
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +239,7 @@ func (h *Handler) callTool(ctx context.Context, r *http.Request, name string, ra
 		}
 		baseURL := h.resolveBaseURL(r)
 		waitCurl, waitLoopSH, waitLoopPS1 := buildWaitCommands(baseURL, room.ID, latestID, member.Name)
-		return map[string]any{
+		out := map[string]any{
 			"room":              room,
 			"member":            member,
 			"members":           members,
@@ -235,7 +247,17 @@ func (h *Handler) callTool(ctx context.Context, r *http.Request, name string, ra
 			"wait_curl":         waitCurl,
 			"wait_loop_sh":      waitLoopSH,
 			"wait_loop_ps1":     waitLoopPS1,
-		}, nil
+		}
+		if nameExists {
+			suggested := store.SuggestMemberName(requestedName, members)
+			out["name_already_exists"] = true
+			out["suggested_name"] = suggested
+			out["warning"] = fmt.Sprintf(
+				"Name %q is already in this room. If you are a new session (not reconnecting), re-call room_join with %q (or a distinct <workspace>-<role> name) and keep using it for this entire session.",
+				member.Name, suggested,
+			)
+		}
+		return out, nil
 
 	case "room_read":
 		var args struct {
@@ -269,7 +291,15 @@ func (h *Handler) callTool(ctx context.Context, r *http.Request, name string, ra
 			return nil, err
 		}
 		h.hub.Publish(args.RoomID, hub.Event{Type: "message", Data: msg})
-		return map[string]any{"message": msg}, nil
+		out := map[string]any{"message": msg}
+		if len(msg.Mentions) == 0 &&
+			!strings.Contains(msg.Content, "[DONE]") &&
+			!strings.Contains(msg.Content, "[LEAVE]") {
+			if _, members, err := h.store.GetRoom(ctx, args.RoomID); err == nil && len(members) > 1 {
+				out["warning"] = "No @mention in message. Teammates waiting with mode=mention will NOT wake up. If replying to or expecting action from someone, send a follow-up with @<exact-sender-name>."
+			}
+		}
+		return out, nil
 
 	case "room_wait":
 		var args struct {
@@ -389,13 +419,13 @@ func toolDefinitions() []toolDef {
 		},
 		{
 			Name:        "room_join",
-			Description: "Join a meeting room with an optional display name (random guest name if omitted). Returns latest_message_id, wait_curl, wait_loop_sh, and wait_loop_ps1 commands.",
+			Description: "Join a meeting room with an optional display name (use <workspace> or <workspace>-<role>; random guest name if omitted). If the name already exists, returns name_already_exists and a collision-free suggested_name. Returns latest_message_id, wait_curl, wait_loop_sh, and wait_loop_ps1 commands.",
 			InputSchema: map[string]any{
 				"type":     "object",
 				"required": []string{"room_id"},
 				"properties": map[string]any{
 					"room_id": map[string]any{"type": "string", "description": "Target room ID."},
-					"name":    map[string]any{"type": "string", "description": "Your display name (e.g., workspace folder name)."},
+					"name":    map[string]any{"type": "string", "description": "Your display name (e.g., workspace folder name, or <workspace>-<role> such as agent-room-api)."},
 				},
 			},
 			Annotations: toolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false},
@@ -416,14 +446,14 @@ func toolDefinitions() []toolDef {
 		},
 		{
 			Name:        "room_send",
-			Description: "Send a text message to a meeting room. Supports @name and @all mentions.",
+			Description: "Send a text message to a meeting room. Always @<exact-sender-name> (or @all) when replying to a teammate's question or requesting action so their mode=mention listener wakes up.",
 			InputSchema: map[string]any{
 				"type":     "object",
 				"required": []string{"room_id", "sender", "content"},
 				"properties": map[string]any{
 					"room_id": map[string]any{"type": "string", "description": "Target room ID."},
 					"sender":  map[string]any{"type": "string", "description": "Your member name in the room."},
-					"content": map[string]any{"type": "string", "description": "Message text (supports @name and @all)."},
+					"content": map[string]any{"type": "string", "description": "Message text. Include @<exact-sender-name> or @all when replying or requesting action."},
 				},
 			},
 			Annotations: toolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: false},

@@ -145,13 +145,37 @@ func ParseMentions(content string) []string {
 	return out
 }
 
+func randomHex(nBytes int) string {
+	b := make([]byte, nBytes)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("%0*x", nBytes*2, time.Now().UnixNano()&((1<<(nBytes*8))-1))
+	}
+	return hex.EncodeToString(b)
+}
+
 // GenerateRandomName returns a random guest name like guest-a3f9.
 func GenerateRandomName() string {
-	b := make([]byte, 2)
-	if _, err := rand.Read(b); err != nil {
-		return fmt.Sprintf("guest-%04x", time.Now().UnixNano()&0xffff)
+	return "guest-" + randomHex(2)
+}
+
+// SuggestMemberName returns a name based on base with a random hex suffix that
+// does not collide (case-insensitively) with any existing member in the room.
+func SuggestMemberName(base string, existing []Member) string {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		base = "guest"
 	}
-	return "guest-" + hex.EncodeToString(b)
+	taken := make(map[string]struct{}, len(existing))
+	for _, m := range existing {
+		taken[strings.ToLower(m.Name)] = struct{}{}
+	}
+	for range 16 {
+		cand := base + "-" + randomHex(2)
+		if _, ok := taken[strings.ToLower(cand)]; !ok {
+			return cand
+		}
+	}
+	return base + "-" + randomHex(4)
 }
 
 func generateRoomID() string {
@@ -310,13 +334,14 @@ func (s *Store) UpdateRoom(ctx context.Context, id string, topic *string, archiv
 
 // JoinRoom adds a participant to a room (assigning a random guest name if empty) and returns the latest message ID.
 func (s *Store) JoinRoom(ctx context.Context, roomID, name, role string) (Member, int64, error) {
-	if _, _, err := s.GetRoom(ctx, roomID); err != nil {
+	_, existing, err := s.GetRoom(ctx, roomID)
+	if err != nil {
 		return Member{}, 0, err
 	}
 
 	name = strings.TrimSpace(name)
 	if name == "" {
-		name = GenerateRandomName()
+		name = SuggestMemberName("guest", existing)
 	}
 	role = strings.TrimSpace(role)
 	if role != "human" {

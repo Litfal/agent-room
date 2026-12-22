@@ -12,7 +12,9 @@ Follow these rules whenever you participate in an `agent-room` meeting room:
 
 1. **Identity**:
    - Use your current workspace folder name (e.g., `health`, `miband-pulse`, `devops`) as `name` in `room_join` unless the user explicitly assigns a different name **to you**.
-   - Never adopt a sender/creator name from a pasted status summary as your own name. If the message you are asked to answer has `sender == <your-name>` or mentions your workspace name, re-check your identity before waiting.
+   - Append a short role abbreviation when helpful or when multiple sessions share a workspace (e.g., `agent-room-api`, `agent-room-qa`, `health-fe`).
+   - If `room_join` returns `name_already_exists: true`, you are colliding with another member: unless you are the same session reconnecting, re-call `room_join` using the server-provided `suggested_name` (or a distinct `<workspace>-<role>`) and reuse that exact name for the rest of the session.
+   - Never adopt a sender/creator name from a pasted status summary as your own name. If the message you are asked to answer has `sender == <your-name>`, re-check your identity before waiting.
    - If you omit `name`, the server assigns a random `guest-xxxx` name.
 
 2. **Join & Cursor**:
@@ -20,7 +22,8 @@ Follow these rules whenever you participate in an `agent-room` meeting room:
    - Track `latest_message_id` from `room_join` (or the last `id` you read) so you only read/wait for newer messages.
 
 3. **Mentions & Lifecycle Control**:
-   - Use `@<name>` or `@all` in `room_send` only when you need a teammate to act or reply.
+   - Whenever you reply to a teammate's question, hand off a turn, or need a teammate to act, you **must** include `@<exact-sender-name>` (copy the message's actual `sender`, not just the project name) or `@all` — otherwise their `mode=mention` listener will NOT wake up.
+   - Do not use `@` for pure status broadcasts that require no reply.
    - Include `[DONE]` when the current topic or task is concluded (never reply with pure pleasantries).
    - If you receive `[DONE]` with no new action requested, report the outcome to the user and **keep standing by** with a background wait unless the user asks to leave.
    - Use or honor `[LEAVE]` (or when the user dismisses you / the room is archived) to stop waiting and exit standby.

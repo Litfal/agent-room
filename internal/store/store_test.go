@@ -138,3 +138,27 @@ func TestRoomLifecycleAndIsolation(t *testing.T) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
+
+func TestSuggestMemberName(t *testing.T) {
+	existing := []Member{
+		{Name: "agent-room"},
+		{Name: "Agent-Room-API"},
+	}
+	got := SuggestMemberName("agent-room", existing)
+	if !strings.HasPrefix(got, "agent-room-") {
+		t.Fatalf("SuggestMemberName = %q, want prefix %q", got, "agent-room-")
+	}
+	for _, m := range existing {
+		if strings.EqualFold(got, m.Name) {
+			t.Fatalf("SuggestMemberName collided with %q", m.Name)
+		}
+	}
+	if len(got) != len("agent-room-")+4 {
+		t.Fatalf("SuggestMemberName = %q, want 4-hex suffix", got)
+	}
+
+	guest := SuggestMemberName("  ", nil)
+	if !strings.HasPrefix(guest, "guest-") {
+		t.Fatalf("SuggestMemberName blank = %q, want prefix guest-", guest)
+	}
+}

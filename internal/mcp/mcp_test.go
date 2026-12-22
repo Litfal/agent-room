@@ -212,6 +212,50 @@ func TestMCPToolCallsEndToEnd(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("expected 1 message, got %d", len(msgs))
 	}
+
+	// 6. room_join with duplicate name (case-insensitive) returns conflict hint & suggested_name
+	if _, exists := joined["name_already_exists"]; exists {
+		t.Fatalf("first room_join should not report name_already_exists: %+v", joined)
+	}
+	dupJoin := callTool(7, "room_join", map[string]any{"room_id": roomID, "name": "Health"})
+	if dup, _ := dupJoin["name_already_exists"].(bool); !dup {
+		t.Fatalf("expected name_already_exists=true, got %+v", dupJoin)
+	}
+	suggested, _ := dupJoin["suggested_name"].(string)
+	if !strings.HasPrefix(suggested, "Health-") || strings.EqualFold(suggested, "health") {
+		t.Fatalf("unexpected suggested_name: %q", suggested)
+	}
+	if _, ok := dupJoin["warning"].(string); !ok {
+		t.Fatalf("expected warning on duplicate room_join, got %+v", dupJoin)
+	}
+
+	// 7. room_send warns when no @mention in multi-member room, unless [DONE]/[LEAVE]
+	noMention := callTool(8, "room_send", map[string]any{
+		"room_id": roomID,
+		"sender":  "miband-pulse",
+		"content": "forgot to mention you",
+	})
+	if _, ok := noMention["warning"].(string); !ok {
+		t.Fatalf("expected warning when sending without @mention, got %+v", noMention)
+	}
+
+	withMention := callTool(9, "room_send", map[string]any{
+		"room_id": roomID,
+		"sender":  "miband-pulse",
+		"content": "@health please check",
+	})
+	if _, ok := withMention["warning"]; ok {
+		t.Fatalf("did not expect warning when @mention is present, got %+v", withMention)
+	}
+
+	withDone := callTool(10, "room_send", map[string]any{
+		"room_id": roomID,
+		"sender":  "miband-pulse",
+		"content": "all set [DONE]",
+	})
+	if _, ok := withDone["warning"]; ok {
+		t.Fatalf("did not expect warning when [DONE] is present, got %+v", withDone)
+	}
 }
 
 func TestWaitLoopCommandsRetryOnTimeout(t *testing.T) {
