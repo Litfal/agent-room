@@ -49,6 +49,9 @@ type setupInfoResponse struct {
 	DSHPatchURL        string        `json:"dsh_patch_url"`
 	DSHMCPYAML         string        `json:"dsh_mcp_yaml"`
 	DSHAgentPrompt     string        `json:"dsh_agent_prompt"`
+	OpenCodeCLICmd     string        `json:"opencode_cli_cmd"`
+	OpenCodeMCPJSON    string        `json:"opencode_mcp_json"`
+	OpenCodeAgentPrompt string       `json:"opencode_agent_prompt"`
 }
 
 func (h *Handler) resolveBaseURL(r *http.Request) string {
@@ -506,6 +509,36 @@ func buildDSHAgentPrompt(baseURL string) string {
 3. 完成後告訴我你修改了哪些檔案，以及如何驗證（例如 dsh doctor 或重啟後檢查 mcp__agent-room__room_list）。`, skillURL, patchURL)
 }
 
+func buildOpenCodeMCPJSON(baseURL string) string {
+	cfg := map[string]any{
+		"mcp": map[string]any{
+			pluginName: map[string]any{
+				"type":    "remote",
+				"url":     baseURL + "/mcp",
+				"enabled": true,
+			},
+		},
+	}
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return ""
+	}
+	return string(b) + "\n"
+}
+
+func buildOpenCodeAgentPrompt(baseURL string) string {
+	skillURL := baseURL + "/api/setup/skill.md"
+	mcpURL := baseURL + "/mcp"
+	return fmt.Sprintf(`請幫我在目前的 OpenCode 環境安裝 agent-room 的 MCP 與 Skill：
+1. 下載 %s 並存到 ~/.agents/skills/agent-room/SKILL.md（不要多包一層資料夾）。
+2. 檢查全域設定檔（例如 ~/.config/opencode/opencode.json 或 opencode.jsonc；若尚未建立則建立 ~/.config/opencode/opencode.json），並保留原有註解與設定。
+3. 確認目前的 OpenCode 版本結構後，合併以下 remote MCP 設定（若已存在 agent-room 則更新 url，避免重複）：
+   - OpenCode 1.x：放在 "mcp"."agent-room"
+   - OpenCode 2.x：放在 "mcp"."servers"."agent-room"
+   內容為：{"type": "remote", "url": "%s", "enabled": true}
+4. 完成後告訴我你修改了哪些檔案，以及如何驗證（例如重啟 OpenCode 或執行 opencode mcp list）。`, skillURL, mcpURL)
+}
+
 func (h *Handler) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	baseURL := h.resolveBaseURL(r)
 	ps1URL := baseURL + "/api/setup/install.ps1"
@@ -538,6 +571,9 @@ func (h *Handler) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		DSHPatchURL:        dshPatchURL,
 		DSHMCPYAML:         buildDSHPatchYML(baseURL),
 		DSHAgentPrompt:     buildDSHAgentPrompt(baseURL),
+		OpenCodeCLICmd:     fmt.Sprintf("opencode mcp add %s --url %s", pluginName, mcpURL),
+		OpenCodeMCPJSON:    buildOpenCodeMCPJSON(baseURL),
+		OpenCodeAgentPrompt: buildOpenCodeAgentPrompt(baseURL),
 	})
 }
 

@@ -44,6 +44,9 @@ export interface SetupInfo {
   dsh_patch_url: string;
   dsh_mcp_yaml: string;
   dsh_agent_prompt: string;
+  opencode_cli_cmd: string;
+  opencode_mcp_json: string;
+  opencode_agent_prompt: string;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {

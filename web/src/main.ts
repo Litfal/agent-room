@@ -247,7 +247,7 @@ function closeSetupModal(): void {
   document.getElementById('setup-modal-backdrop')?.remove();
 }
 
-type SetupTab = 'antigravity' | 'codex' | 'dsh';
+type SetupTab = 'antigravity' | 'codex' | 'dsh' | 'opencode';
 
 function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity'): void {
   closeSetupModal();
@@ -270,6 +270,7 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
         <button type="button" class="setup-tab" data-tab="antigravity" role="tab">Antigravity</button>
         <button type="button" class="setup-tab" data-tab="codex" role="tab">Codex app / CLI</button>
         <button type="button" class="setup-tab" data-tab="dsh" role="tab">DeepSeek Harness</button>
+        <button type="button" class="setup-tab" data-tab="opencode" role="tab">OpenCode</button>
       </div>
 
       <div class="setup-panel" data-panel="antigravity">
@@ -396,6 +397,43 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
         </details>
       </div>
 
+      <div class="setup-panel" data-panel="opencode" style="display:none;">
+        <section class="setup-section">
+          <div class="setup-section-title">方式一：複製給 OpenCode Agent 自己安裝（推薦）</div>
+          <p class="setup-hint">貼進 OpenCode 對話框，Agent 會自動下載 <code>SKILL.md</code> 並依版本合併進 <code>opencode.json</code> / <code>opencode.jsonc</code>（保留既有註解與設定）：</p>
+          <pre class="setup-code"><code>${escapeHtml(info.opencode_agent_prompt)}</code></pre>
+          <div class="setup-actions">
+            <button type="button" id="copy-opencode-prompt-btn" class="btn btn-primary">複製給 Agent 的安裝提示詞</button>
+          </div>
+        </section>
+
+        <section class="setup-section">
+          <div class="setup-section-title">方式二：手動貼入 <code>opencode.json</code> / 下載 Skill</div>
+          <p class="setup-hint">將以下區塊合併進 <code>~/.config/opencode/opencode.json</code>（或 <code>opencode.jsonc</code>），並把 <code>SKILL.md</code> 放到 <code>~/.agents/skills/agent-room/SKILL.md</code>：</p>
+          <pre class="setup-code"><code>${escapeHtml(info.opencode_mcp_json.trimEnd())}</code></pre>
+          <div class="setup-actions">
+            <button type="button" id="copy-opencode-json-btn" class="btn">複製 JSON 設定</button>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">下載 SKILL.md</a>
+          </div>
+        </section>
+
+        <details class="setup-details">
+          <summary>進階資訊（MCP Endpoint / OpenCode CLI / 版本差異）</summary>
+          <div class="setup-details-body">
+            <div class="setup-kv">
+              <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
+              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+            </div>
+            <div>
+              <div class="setup-mini-label">僅新增 MCP（使用 OpenCode CLI）：</div>
+              <pre class="setup-code"><code>${escapeHtml(info.opencode_cli_cmd)}</code></pre>
+              <button type="button" id="copy-opencode-cli-btn" class="btn">複製 CLI 指令</button>
+            </div>
+            <p class="setup-hint">提醒：上方手動 JSON 為 OpenCode 1.x 格式（<code>mcp.agent-room</code>）；若使用 OpenCode 2.x，請改放在 <code>mcp.servers.agent-room</code>。完成後可用 <code>opencode mcp list</code> 驗證。</p>
+          </div>
+        </details>
+      </div>
+
       <div class="modal-actions">
         <button type="button" id="setup-close-btn" class="btn">關閉</button>
       </div>
@@ -419,9 +457,12 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
       } else if (tab === 'codex') {
         subtitleEl.innerHTML =
           '與 Codex CLI / IDE 共用設定，更新 <code>~/.codex/config.toml</code> 並安裝共用 Skill。';
-      } else {
+      } else if (tab === 'dsh') {
         subtitleEl.innerHTML =
           '透過 <code>@deepseek-ai/dsh-mcp-client</code> 掛載 MCP，並與 Codex 共用 <code>~/.agents/skills/</code>。';
+      } else {
+        subtitleEl.innerHTML =
+          '透過 <code>opencode.json(c)</code> 掛載 remote MCP，並原生共用 <code>~/.agents/skills/</code>。';
       }
     }
   };
@@ -430,7 +471,8 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
   backdrop.querySelectorAll<HTMLButtonElement>('.setup-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       const raw = btn.dataset.tab;
-      const tab: SetupTab = raw === 'codex' || raw === 'dsh' ? raw : 'antigravity';
+      const tab: SetupTab =
+        raw === 'codex' || raw === 'dsh' || raw === 'opencode' ? raw : 'antigravity';
       setTab(tab);
     });
   });
@@ -493,6 +535,18 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
   backdrop.querySelector('#copy-dsh-yaml-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.dsh_mcp_yaml);
     showToast(ok ? '已複製 DeepSeek Harness YAML 設定' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-opencode-prompt-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.opencode_agent_prompt);
+    showToast(ok ? '已複製給 OpenCode Agent 的安裝提示詞' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-opencode-json-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.opencode_mcp_json);
+    showToast(ok ? '已複製 OpenCode JSON 設定' : '複製失敗，請手動選取複製');
+  });
+  backdrop.querySelector('#copy-opencode-cli-btn')?.addEventListener('click', async () => {
+    const ok = await copyText(info.opencode_cli_cmd);
+    showToast(ok ? '已複製 OpenCode CLI 指令' : '複製失敗，請手動選取複製');
   });
 
   document.body.appendChild(backdrop);

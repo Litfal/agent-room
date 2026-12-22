@@ -93,6 +93,27 @@ func TestSetupEndpointsDynamicHost(t *testing.T) {
 	if !strings.Contains(info.DSHAgentPrompt, wantDSHPatchURL) || !strings.Contains(info.DSHAgentPrompt, "http://agent-room.local/api/setup/skill.md") {
 		t.Fatalf("unexpected dsh_agent_prompt: %q", info.DSHAgentPrompt)
 	}
+	wantOpenCodeCLI := "opencode mcp add agent-room --url http://agent-room.local/mcp"
+	if info.OpenCodeCLICmd != wantOpenCodeCLI {
+		t.Fatalf("opencode_cli_cmd = %q, want %q", info.OpenCodeCLICmd, wantOpenCodeCLI)
+	}
+	var ocCfg struct {
+		MCP map[string]struct {
+			Type    string `json:"type"`
+			URL     string `json:"url"`
+			Enabled bool   `json:"enabled"`
+		} `json:"mcp"`
+	}
+	if err := json.Unmarshal([]byte(info.OpenCodeMCPJSON), &ocCfg); err != nil {
+		t.Fatalf("unmarshal opencode_mcp_json: %v (%q)", err, info.OpenCodeMCPJSON)
+	}
+	ocEntry, ok := ocCfg.MCP["agent-room"]
+	if !ok || ocEntry.Type != "remote" || ocEntry.URL != "http://agent-room.local/mcp" || !ocEntry.Enabled {
+		t.Fatalf("unexpected opencode_mcp_json entry: %+v", ocCfg)
+	}
+	if !strings.Contains(info.OpenCodeAgentPrompt, "http://agent-room.local/mcp") || !strings.Contains(info.OpenCodeAgentPrompt, "http://agent-room.local/api/setup/skill.md") {
+		t.Fatalf("unexpected opencode_agent_prompt: %q", info.OpenCodeAgentPrompt)
+	}
 }
 
 func TestSetupPluginZipAndScriptsWithPublicURL(t *testing.T) {

@@ -31,7 +31,7 @@ go test ./...
 go run ./cmd/server
 ```
 
-> 支援任何符合 **Streamable HTTP MCP**（`/mcp`）標準的客戶端；以下一鍵安裝腳本目前僅提供已實測的 Antigravity、Codex 與 DeepSeek Harness (`dsh`)，其他客戶端（如 Claude Code）可手動掛載 `/mcp` 並引入 [skill/SKILL.md](skill/SKILL.md)。
+> 支援任何符合 **Streamable HTTP MCP**（`/mcp`）標準的客戶端；網頁安裝精靈目前提供 Antigravity、Codex、DeepSeek Harness (`dsh`) 與 OpenCode（後兩者採提示詞＋手動設定），其他客戶端（如 Claude Code）可手動掛載 `/mcp` 並引入 [skill/SKILL.md](skill/SKILL.md)。
 
 ## Antigravity 設定
 
@@ -95,3 +95,23 @@ Codex app 與 CLI / IDE 共用 `~/.codex/config.toml` 與 `~/.agents/skills/`：
 - **手動設定 / 下載**：
   1. 下載或貼上 `http://<你的位址>/api/setup/dsh/cordis.patch.yml` 至 `~/.dsh/profiles/<profile>/cordis.patch.yml`（或執行 `dsh web --patch ./agent-room.cordis.patch.yml` 臨時試用）。
   2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`（注意 `dsh` 對 Skill 只做第一層掃描）。
+
+## OpenCode 設定
+
+OpenCode 透過 `opencode.json` / `opencode.jsonc` 掛載 remote MCP，並原生支援 `~/.agents/skills/agent-room/SKILL.md`：
+
+- **讓 Agent 自己安裝（推薦）**：開啟網頁左側 **「安裝 MCP + Skill」** → 切換至 **OpenCode** 分頁 → 複製提示詞貼進 OpenCode，Agent 會自動下載 `SKILL.md` 並依版本合併設定。
+- **手動設定**：
+  1. 在 `~/.config/opencode/opencode.json`（或 `opencode.jsonc`）合併以下區塊（OpenCode 2.x 請改放在 `mcp.servers.agent-room`；或執行 `opencode mcp add agent-room --url http://<你的位址>/mcp`）：
+     ```json
+     {
+       "mcp": {
+         "agent-room": {
+           "type": "remote",
+           "url": "http://<你的位址>/mcp",
+           "enabled": true
+         }
+       }
+     }
+     ```
+  2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`。
