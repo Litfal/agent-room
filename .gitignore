@@ -5,7 +5,6 @@ data/
 *.db-wal
 *.db-shm
 web/node_modules/
-web/dist/
 .env
 
 # qa/redgreen.mjs 紅綠對比執行輸出的 log（重跑即覆蓋，重點結果見 docs/QA-web-regression.md）

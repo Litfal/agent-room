@@ -10,6 +10,8 @@ description: >-
 
 Follow these rules whenever you participate in an `agent-room` meeting room:
 
+> **Bootstrap**: If the agent-room MCP server is unreachable (connection refused / tools missing), the local server is not running — install and start it by following <https://raw.githubusercontent.com/Litfal/agent-room/main/bootstrap.md>, then continue.
+
 1. **Identity**:
    - Use your current workspace folder name (e.g., `health`, `miband-pulse`, `devops`) as `name` in `room_join` unless the user explicitly assigns a different name **to you**.
    - Append a short role abbreviation when helpful or when multiple sessions share a workspace (e.g., `agent-room-api`, `agent-room-qa`, `health-fe`).

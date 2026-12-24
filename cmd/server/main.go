@@ -3,11 +3,17 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -16,6 +22,7 @@ import (
 	"agent-room/internal/hub"
 	"agent-room/internal/mcp"
 	"agent-room/internal/store"
+	"agent-room/web"
 )
 
 func envOrDefault(key, def string) string {
@@ -25,10 +32,31 @@ func envOrDefault(key, def string) string {
 	return def
 }
 
+// defaultDBPath keeps the database under the per-user config directory so the
+// binary can run from any working directory. A legacy ./data/agent-room.db
+// (pre single-file layout) is reused when the new path does not exist yet.
+func defaultDBPath() string {
+	legacy := filepath.Join("data", "agent-room.db")
+	cfgDir, err := os.UserConfigDir()
+	if err != nil {
+		return legacy
+	}
+	fresh := filepath.Join(cfgDir, "agent-room", "agent-room.db")
+	if _, err := os.Stat(fresh); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(legacy); err == nil {
+			return legacy
+		}
+	}
+	return fresh
+}
+
 func main() {
+	openBrowser := flag.Bool("open", false, "open the web UI in the default browser after startup")
+	flag.Parse()
+
 	port := envOrDefault("PORT", "8080")
-	dbPath := envOrDefault("DB_PATH", "./data/agent-room.db")
-	staticDir := envOrDefault("STATIC_DIR", "./web/dist")
+	dbPath := envOrDefault("DB_PATH", defaultDBPath())
+	staticDir := envOrDefault("STATIC_DIR", "")
 	publicURL := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
 
 	st, err := store.Open(dbPath)
@@ -46,19 +74,37 @@ func main() {
 	api.NewHandler(st, h).WithPublicURL(publicURL).Register(mux)
 	mcp.NewHandler(st, h, publicURL).Register(mux)
 
-	if info, err := os.Stat(staticDir); err == nil && info.IsDir() {
-		mux.Handle("/", spaHandler(staticDir))
+	var fsys fs.FS
+	if staticDir != "" {
+		if info, err := os.Stat(staticDir); err == nil && info.IsDir() {
+			fsys = os.DirFS(staticDir)
+		}
+	}
+	if fsys == nil {
+		if embedded, ok := web.UI(); ok {
+			fsys = embedded
+		}
+	}
+	if fsys != nil {
+		mux.Handle("/", spaHandler(fsys))
 	} else {
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = w.Write([]byte("agent-room backend is running. Build web/ to serve WebView."))
+			_, _ = w.Write([]byte("agent-room backend is running. Build web/ (npm ci && npm run build) to serve WebView."))
 		})
 	}
 
 	srv := &http.Server{
-		Addr:              ":" + port,
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	ln, err := net.Listen("tcp", ":"+port)
+	if err != nil {
+		log.Fatalf("listen: %v", err)
+	}
+	if *openBrowser {
+		go openBrowserWindow("http://localhost:" + port)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -66,8 +112,8 @@ func main() {
 
 	go func() {
 		log.Printf("agent-room listening on :%s (db=%s)", port, dbPath)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen: %v", err)
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("serve: %v", err)
 		}
 	}()
 
@@ -80,20 +126,34 @@ func main() {
 	}
 }
 
-func spaHandler(staticDir string) http.Handler {
-	fs := http.FileServer(http.Dir(staticDir))
-	indexPath := filepath.Join(staticDir, "index.html")
+func spaHandler(fsys fs.FS) http.Handler {
+	fileServer := http.FileServer(http.FS(fsys))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rel := strings.TrimPrefix(filepath.Clean(r.URL.Path), string(filepath.Separator))
-		if rel == "." || rel == "" {
-			http.ServeFile(w, r, indexPath)
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name == "" || name == "." {
+			name = "index.html"
+		}
+		if _, err := fs.Stat(fsys, name); err == nil {
+			fileServer.ServeHTTP(w, r)
 			return
 		}
-		target := filepath.Join(staticDir, rel)
-		if info, err := os.Stat(target); err == nil && !info.IsDir() {
-			fs.ServeHTTP(w, r)
+		if _, err := fs.Stat(fsys, "index.html"); err == nil {
+			http.ServeFileFS(w, r, fsys, "index.html")
 			return
 		}
-		http.ServeFile(w, r, indexPath)
+		http.NotFound(w, r)
 	})
+}
+
+func openBrowserWindow(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	_ = cmd.Start()
 }

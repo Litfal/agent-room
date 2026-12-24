@@ -14,17 +14,17 @@ RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY skill/ ./skill/
+COPY web/embed.go ./web/
+COPY --from=web-builder /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/agent-room ./cmd/server
 
 # Stage 3: Minimal runtime image
 FROM alpine:3.21
 WORKDIR /app
 COPY --from=go-builder /out/agent-room /app/agent-room
-COPY --from=web-builder /src/web/dist /app/web/dist
 
 ENV PORT=8080 \
-    DB_PATH=/data/agent-room.db \
-    STATIC_DIR=/app/web/dist
+    DB_PATH=/data/agent-room.db
 
 VOLUME ["/data"]
 EXPOSE 8080
