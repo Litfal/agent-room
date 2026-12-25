@@ -41,6 +41,13 @@ func defaultDBPath() string {
 	if err != nil {
 		return legacy
 	}
+	return resolveDefaultDBPath(cfgDir, legacy)
+}
+
+func resolveDefaultDBPath(cfgDir, legacy string) string {
+	if cfgDir == "" {
+		return legacy
+	}
 	fresh := filepath.Join(cfgDir, "agent-room", "agent-room.db")
 	if _, err := os.Stat(fresh); errors.Is(err, fs.ErrNotExist) {
 		if _, err := os.Stat(legacy); err == nil {
@@ -103,9 +110,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen: %v", err)
 	}
-	if *openBrowser {
-		go openBrowserWindow("http://localhost:" + port)
-	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -116,6 +120,9 @@ func main() {
 			log.Fatalf("serve: %v", err)
 		}
 	}()
+	if *openBrowser {
+		go openBrowserWindow("http://localhost:" + port)
+	}
 
 	<-ctx.Done()
 	log.Println("shutting down agent-room...")
@@ -133,7 +140,7 @@ func spaHandler(fsys fs.FS) http.Handler {
 		if name == "" || name == "." {
 			name = "index.html"
 		}
-		if _, err := fs.Stat(fsys, name); err == nil {
+		if info, err := fs.Stat(fsys, name); err == nil && !info.IsDir() {
 			fileServer.ServeHTTP(w, r)
 			return
 		}

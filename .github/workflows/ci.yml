@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 jobs:
@@ -29,4 +29,8 @@ jobs:
         run: go test ./...
 
       - name: Committed web/dist is up to date
-        run: git diff --exit-code -- web/dist
+        run: |
+          if [ -n "$(git status --porcelain -- web/dist)" ]; then
+            git status --short -- web/dist
+            exit 1
+          fi

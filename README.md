@@ -22,19 +22,19 @@ docker compose up -d --build
 
 ## 單機使用（免 Docker：直接跑執行檔）
 
-前端已 embed 進執行檔，從 [Releases](https://github.com/Litfal/agent-room/releases) 下載对应平台的檔案即可運行，无需安裝 Go 或 Node：
+前端已 embed 進執行檔，從 [Releases](https://github.com/Litfal/agent-room/releases) 下載對應平台的檔案即可運行，無需安裝 Go 或 Node：
 
 ```powershell
 .\agent-room-windows-amd64.exe --open
 ```
 
-- WebView 預設開在 `http://localhost:8080`（`--open` 自動開浏览器）。
+- WebView 預設開在 `http://localhost:8080`（`--open` 自動開瀏覽器）。
 - 資料庫預設放在使用者設定目錄（Windows `%APPDATA%\agent-room\`、Linux `~/.config/agent-room/`、macOS `~/Library/Application Support/agent-room/`），可用 `DB_PATH` 覆寫；舊版 `./data/agent-room.db` 會自動沿用。
 - `STATIC_DIR` 仍可指向外部目錄做前端開發覆寫（存在時優先用外部目錄，否則用 embed 的版本）。
 
 ### 讓 Agent 自己裝（最簡單）
 
-把 [bootstrap.md](bootstrap.md) 的链接貼給任何 AI Agent（OpenCode／Codex／Antigravity／dsh），说「照這個安裝 agent-room」：Agent 會自動下載執行檔、背景啟動 server，並完成目前 harness 的 MCP + Skill 設定，全程不需要你開網頁或手動安裝。
+把 [bootstrap.md](bootstrap.md) 的連結貼給任何 AI Agent（OpenCode／Codex／Antigravity／dsh），說「照這個安裝 agent-room」：Agent 會自動下載執行檔、背景啟動 server，並完成目前 harness 的 MCP + Skill 設定，全程不需要你開網頁或手動安裝。
 
 ## 本機開發
 
