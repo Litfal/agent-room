@@ -2,6 +2,13 @@ import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import {
+  getLocale,
+  LOCALE_OPTIONS,
+  setLocale,
+  t,
+  type Locale,
+} from './i18n';
+import {
   createRoom,
   getRoom,
   getSetupInfo,
@@ -201,7 +208,7 @@ function formatContent(content: string): string {
 
 function getPlainPreview(content: string, maxLen = 46): string {
   const collapsed = content
-    .replace(/```[\s\S]*?```/g, '[程式碼]')
+    .replace(/```[\s\S]*?```/g, t('codeBlockPreview'))
     .replace(/[#>*`_~\[\]]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -243,14 +250,25 @@ async function copyText(text: string): Promise<boolean> {
   return ok;
 }
 
-function closeSetupModal(): void {
-  document.getElementById('setup-modal-backdrop')?.remove();
-}
-
 type SetupTab = 'antigravity' | 'codex' | 'dsh' | 'opencode';
+
+let activeSetupInfo: SetupInfo | null = null;
+let activeSetupTab: SetupTab = 'antigravity';
+let closeSetupModalFn: (() => void) | null = null;
+
+function closeSetupModal(): void {
+  if (closeSetupModalFn) {
+    closeSetupModalFn();
+    return;
+  }
+  document.getElementById('setup-modal-backdrop')?.remove();
+  activeSetupInfo = null;
+}
 
 function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity'): void {
   closeSetupModal();
+  activeSetupInfo = info;
+  activeSetupTab = initialTab;
   const mcpJsonText = JSON.stringify(info.mcp_config, null, 2);
 
   const backdrop = document.createElement('div');
@@ -260,13 +278,13 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
       <div class="modal-head">
         <div>
-          <h3 id="setup-modal-title">安裝 agent-room（MCP + Skill）</h3>
+          <h3 id="setup-modal-title">${escapeHtml(t('setupModalTitle'))}</h3>
           <p class="setup-subtitle" id="setup-modal-subtitle"></p>
         </div>
-        <button type="button" id="setup-close-x" class="btn" aria-label="關閉">✕</button>
+        <button type="button" id="setup-close-x" class="btn" aria-label="${escapeHtml(t('closeBtn'))}">✕</button>
       </div>
 
-      <div class="setup-tabs" role="tablist" aria-label="選擇客戶端">
+      <div class="setup-tabs" role="tablist" aria-label="${escapeHtml(t('setupTabsAria'))}">
         <button type="button" class="setup-tab" data-tab="antigravity" role="tab">Antigravity</button>
         <button type="button" class="setup-tab" data-tab="codex" role="tab">Codex app / CLI</button>
         <button type="button" class="setup-tab" data-tab="dsh" role="tab">DeepSeek Harness</button>
@@ -275,40 +293,40 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
 
       <div class="setup-panel" data-panel="antigravity">
         <section class="setup-section">
-          <div class="setup-section-title">方式一：PowerShell 一鍵安裝（推薦）</div>
-          <p class="setup-hint">在另一台 Windows 電腦開啟 PowerShell 貼上並執行，完成後重新整理或重開 Antigravity 即可使用：</p>
+          <div class="setup-section-title">${escapeHtml(t('setupAgMethod1Title'))}</div>
+          <p class="setup-hint">${t('setupAgMethod1Hint')}</p>
           <pre class="setup-code"><code>${escapeHtml(info.powershell_cmd)}</code></pre>
           <div class="setup-actions">
-            <button type="button" id="copy-ps-cmd-btn" class="btn btn-primary">複製 PowerShell 指令</button>
-            <a class="btn btn-link" href="/api/setup/install.ps1" target="_blank" rel="noopener noreferrer">預覽安裝腳本</a>
+            <button type="button" id="copy-ps-cmd-btn" class="btn btn-primary">${escapeHtml(t('copyPsCmdBtn'))}</button>
+            <a class="btn btn-link" href="/api/setup/install.ps1" target="_blank" rel="noopener noreferrer">${escapeHtml(t('previewInstallScriptBtn'))}</a>
           </div>
         </section>
 
         <section class="setup-section">
-          <div class="setup-section-title">方式二：下載 Plugin 壓縮檔（免跑腳本）</div>
-          <p class="setup-hint">下載後直接解壓縮到 <code>%USERPROFILE%\\.gemini\\config\\plugins\\</code>（內含已填好網址的 MCP 設定與 Skill）：</p>
+          <div class="setup-section-title">${escapeHtml(t('setupAgMethod2Title'))}</div>
+          <p class="setup-hint">${t('setupAgMethod2Hint')}</p>
           <div class="setup-actions">
-            <a class="btn" href="/api/setup/plugin.zip" download="agent-room-plugin.zip">下載 agent-room-plugin.zip</a>
-            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">僅下載 SKILL.md</a>
+            <a class="btn" href="/api/setup/plugin.zip" download="agent-room-plugin.zip">${escapeHtml(t('downloadPluginZipBtn'))}</a>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">${escapeHtml(t('downloadSkillOnlyBtn'))}</a>
           </div>
         </section>
 
         <details class="setup-details">
-          <summary>進階資訊（MCP Endpoint / macOS &amp; Linux / 手動 JSON）</summary>
+          <summary>${escapeHtml(t('setupAgDetailsSummary'))}</summary>
           <div class="setup-details-body">
             <div class="setup-kv">
               <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
-              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+              <button type="button" class="btn copy-mcp-url-btn">${escapeHtml(t('copyMcpUrlBtn'))}</button>
             </div>
             <div>
-              <div class="setup-mini-label">macOS / Linux 一鍵安裝：</div>
+              <div class="setup-mini-label">${escapeHtml(t('setupBashInstallLabel'))}</div>
               <pre class="setup-code"><code>${escapeHtml(info.bash_cmd)}</code></pre>
-              <button type="button" id="copy-bash-cmd-btn" class="btn">複製 Bash 指令</button>
+              <button type="button" id="copy-bash-cmd-btn" class="btn">${escapeHtml(t('copyBashCmdBtn'))}</button>
             </div>
             <div>
-              <div class="setup-mini-label">手動 <code>mcp_config.json</code>：</div>
+              <div class="setup-mini-label">${t('setupManualJsonLabel')}</div>
               <pre class="setup-code"><code>${escapeHtml(mcpJsonText)}</code></pre>
-              <button type="button" id="copy-mcp-json-btn" class="btn">複製 JSON</button>
+              <button type="button" id="copy-mcp-json-btn" class="btn">${escapeHtml(t('copyJsonBtn'))}</button>
             </div>
           </div>
         </details>
@@ -316,132 +334,133 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
 
       <div class="setup-panel" data-panel="codex" style="display:none;">
         <section class="setup-section">
-          <div class="setup-section-title">方式一：PowerShell 一鍵安裝（推薦）</div>
-          <p class="setup-hint">自動將 <code>[mcp_servers.agent-room]</code> 寫入 <code>%USERPROFILE%\\.codex\\config.toml</code>（無 BOM，保留原有設定），並下載 <code>SKILL.md</code> 至 <code>%USERPROFILE%\\.agents\\skills\\agent-room\\</code>：</p>
+          <div class="setup-section-title">${escapeHtml(t('setupCodexMethod1Title'))}</div>
+          <p class="setup-hint">${t('setupCodexMethod1Hint')}</p>
           <pre class="setup-code"><code>${escapeHtml(info.codex_powershell_cmd)}</code></pre>
           <div class="setup-actions">
-            <button type="button" id="copy-codex-ps-cmd-btn" class="btn btn-primary">複製 PowerShell 指令</button>
-            <a class="btn btn-link" href="/api/setup/codex/install.ps1" target="_blank" rel="noopener noreferrer">預覽安裝腳本</a>
+            <button type="button" id="copy-codex-ps-cmd-btn" class="btn btn-primary">${escapeHtml(t('copyPsCmdBtn'))}</button>
+            <a class="btn btn-link" href="/api/setup/codex/install.ps1" target="_blank" rel="noopener noreferrer">${escapeHtml(t('previewInstallScriptBtn'))}</a>
           </div>
         </section>
 
         <section class="setup-section">
-          <div class="setup-section-title">方式二：手動設定（免跑腳本）</div>
-          <p class="setup-hint">將以下區塊加入 <code>~/.codex/config.toml</code>，並把 <code>SKILL.md</code> 放到 <code>~/.agents/skills/agent-room/SKILL.md</code>：</p>
+          <div class="setup-section-title">${escapeHtml(t('setupCodexMethod2Title'))}</div>
+          <p class="setup-hint">${t('setupCodexMethod2Hint')}</p>
           <pre class="setup-code"><code>${escapeHtml(info.codex_mcp_toml.trimEnd())}</code></pre>
           <div class="setup-actions">
-            <button type="button" id="copy-codex-toml-btn" class="btn">複製 TOML 設定</button>
-            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">下載 SKILL.md</a>
+            <button type="button" id="copy-codex-toml-btn" class="btn">${escapeHtml(t('copyTomlBtn'))}</button>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">${escapeHtml(t('downloadSkillBtn'))}</a>
           </div>
         </section>
 
         <details class="setup-details">
-          <summary>進階資訊（MCP Endpoint / Codex CLI / macOS &amp; Linux）</summary>
+          <summary>${escapeHtml(t('setupCodexDetailsSummary'))}</summary>
           <div class="setup-details-body">
             <div class="setup-kv">
               <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
-              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+              <button type="button" class="btn copy-mcp-url-btn">${escapeHtml(t('copyMcpUrlBtn'))}</button>
             </div>
             <div>
-              <div class="setup-mini-label">僅新增 MCP（使用 Codex CLI）：</div>
+              <div class="setup-mini-label">${escapeHtml(t('setupCodexCliLabel'))}</div>
               <pre class="setup-code"><code>${escapeHtml(info.codex_cli_cmd)}</code></pre>
-              <button type="button" id="copy-codex-cli-btn" class="btn">複製 CLI 指令</button>
+              <button type="button" id="copy-codex-cli-btn" class="btn">${escapeHtml(t('copyCliCmdBtn'))}</button>
             </div>
             <div>
-              <div class="setup-mini-label">macOS / Linux 一鍵安裝：</div>
+              <div class="setup-mini-label">${escapeHtml(t('setupBashInstallLabel'))}</div>
               <pre class="setup-code"><code>${escapeHtml(info.codex_bash_cmd)}</code></pre>
               <div class="setup-actions">
-                <button type="button" id="copy-codex-bash-cmd-btn" class="btn">複製 Bash 指令</button>
-                <a class="btn btn-link" href="/api/setup/codex/install.sh" target="_blank" rel="noopener noreferrer">預覽腳本</a>
+                <button type="button" id="copy-codex-bash-cmd-btn" class="btn">${escapeHtml(t('copyBashCmdBtn'))}</button>
+                <a class="btn btn-link" href="/api/setup/codex/install.sh" target="_blank" rel="noopener noreferrer">${escapeHtml(t('previewScriptBtn'))}</a>
               </div>
             </div>
-            <p class="setup-hint">提醒：Codex app 透過 <code>room_wait</code> 等待回覆沒問題；若要在終端執行 <code>wait_curl</code> 連區網，請確認 Codex sandbox 已開啟網路存取，且不同客戶端對背景指令自動喚醒的行為可能不同。</p>
+            <p class="setup-hint">${t('setupCodexNote')}</p>
           </div>
         </details>
       </div>
 
       <div class="setup-panel" data-panel="dsh" style="display:none;">
         <section class="setup-section">
-          <div class="setup-section-title">方式一：複製給 dsh Agent 自己安裝（推薦）</div>
-          <p class="setup-hint">把下面提示詞貼進 DeepSeek Harness 對話框（建議 Creator mode），Agent 會自動抓設定並合併進目前使用的 profile：</p>
+          <div class="setup-section-title">${escapeHtml(t('setupDshMethod1Title'))}</div>
+          <p class="setup-hint">${t('setupDshMethod1Hint')}</p>
           <pre class="setup-code"><code>${escapeHtml(info.dsh_agent_prompt)}</code></pre>
           <div class="setup-actions">
-            <button type="button" id="copy-dsh-prompt-btn" class="btn btn-primary">複製給 Agent 的安裝提示詞</button>
+            <button type="button" id="copy-dsh-prompt-btn" class="btn btn-primary">${escapeHtml(t('copyAgentPromptBtn'))}</button>
           </div>
         </section>
 
         <section class="setup-section">
-          <div class="setup-section-title">方式二：手動貼入 <code>cordis.patch.yml</code> / 下載檔案</div>
-          <p class="setup-hint">將以下區塊加入 <code>~/.dsh/profiles/&lt;profile&gt;/cordis.patch.yml</code>（例如 <code>web</code>），並把 <code>SKILL.md</code> 放到 <code>~/.agents/skills/agent-room/SKILL.md</code>：</p>
+          <div class="setup-section-title">${t('setupDshMethod2Title')}</div>
+          <p class="setup-hint">${t('setupDshMethod2Hint')}</p>
           <pre class="setup-code"><code>${escapeHtml(info.dsh_mcp_yaml.trimEnd())}</code></pre>
           <div class="setup-actions">
-            <button type="button" id="copy-dsh-yaml-btn" class="btn">複製 YAML 設定</button>
-            <a class="btn btn-link" href="/api/setup/dsh/cordis.patch.yml" download="agent-room.cordis.patch.yml">下載 patch 檔</a>
-            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">下載 SKILL.md</a>
+            <button type="button" id="copy-dsh-yaml-btn" class="btn">${escapeHtml(t('copyYamlBtn'))}</button>
+            <a class="btn btn-link" href="/api/setup/dsh/cordis.patch.yml" download="agent-room.cordis.patch.yml">${escapeHtml(t('downloadPatchBtn'))}</a>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">${escapeHtml(t('downloadSkillBtn'))}</a>
           </div>
         </section>
 
         <details class="setup-details">
-          <summary>進階資訊（MCP Endpoint / 臨時 --patch 試用 / 驗證方式）</summary>
+          <summary>${escapeHtml(t('setupDshDetailsSummary'))}</summary>
           <div class="setup-details-body">
             <div class="setup-kv">
               <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
-              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+              <button type="button" class="btn copy-mcp-url-btn">${escapeHtml(t('copyMcpUrlBtn'))}</button>
             </div>
             <div>
-              <div class="setup-mini-label">下載 patch 檔後臨時試用（不修改既有 profile）：</div>
+              <div class="setup-mini-label">${escapeHtml(t('setupDshPatchTrialLabel'))}</div>
               <pre class="setup-code"><code>dsh web --patch ./agent-room.cordis.patch.yml</code></pre>
             </div>
-            <p class="setup-hint">提醒：修改 <code>cordis.patch.yml</code> 後可用 <code>dsh doctor</code> 或重啟後確認工具 <code>mcp__agent-room__room_list</code>；<code>dsh</code> 對 Skill 只做第一層掃描，請勿多包資料夾。</p>
+            <p class="setup-hint">${t('setupDshNote')}</p>
           </div>
         </details>
       </div>
 
       <div class="setup-panel" data-panel="opencode" style="display:none;">
         <section class="setup-section">
-          <div class="setup-section-title">方式一：複製給 OpenCode Agent 自己安裝（推薦）</div>
-          <p class="setup-hint">貼進 OpenCode 對話框，Agent 會自動下載 <code>SKILL.md</code> 並依版本合併進 <code>opencode.json</code> / <code>opencode.jsonc</code>（保留既有註解與設定）：</p>
+          <div class="setup-section-title">${escapeHtml(t('setupOpencodeMethod1Title'))}</div>
+          <p class="setup-hint">${t('setupOpencodeMethod1Hint')}</p>
           <pre class="setup-code"><code>${escapeHtml(info.opencode_agent_prompt)}</code></pre>
           <div class="setup-actions">
-            <button type="button" id="copy-opencode-prompt-btn" class="btn btn-primary">複製給 Agent 的安裝提示詞</button>
+            <button type="button" id="copy-opencode-prompt-btn" class="btn btn-primary">${escapeHtml(t('copyAgentPromptBtn'))}</button>
           </div>
         </section>
 
         <section class="setup-section">
-          <div class="setup-section-title">方式二：手動貼入 <code>opencode.json</code> / 下載 Skill</div>
-          <p class="setup-hint">將以下區塊合併進 <code>~/.config/opencode/opencode.json</code>（或 <code>opencode.jsonc</code>），並把 <code>SKILL.md</code> 放到 <code>~/.agents/skills/agent-room/SKILL.md</code>：</p>
+          <div class="setup-section-title">${t('setupOpencodeMethod2Title')}</div>
+          <p class="setup-hint">${t('setupOpencodeMethod2Hint')}</p>
           <pre class="setup-code"><code>${escapeHtml(info.opencode_mcp_json.trimEnd())}</code></pre>
           <div class="setup-actions">
-            <button type="button" id="copy-opencode-json-btn" class="btn">複製 JSON 設定</button>
-            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">下載 SKILL.md</a>
+            <button type="button" id="copy-opencode-json-btn" class="btn">${escapeHtml(t('copyJsonConfigBtn'))}</button>
+            <a class="btn btn-link" href="/api/setup/skill.md" download="SKILL.md">${escapeHtml(t('downloadSkillBtn'))}</a>
           </div>
         </section>
 
         <details class="setup-details">
-          <summary>進階資訊（MCP Endpoint / OpenCode CLI / 版本差異）</summary>
+          <summary>${escapeHtml(t('setupOpencodeDetailsSummary'))}</summary>
           <div class="setup-details-body">
             <div class="setup-kv">
               <span>MCP URL：<code>${escapeHtml(info.mcp_url)}</code></span>
-              <button type="button" class="btn copy-mcp-url-btn">複製 URL</button>
+              <button type="button" class="btn copy-mcp-url-btn">${escapeHtml(t('copyMcpUrlBtn'))}</button>
             </div>
             <div>
-              <div class="setup-mini-label">僅新增 MCP（使用 OpenCode CLI）：</div>
+              <div class="setup-mini-label">${escapeHtml(t('setupOpencodeCliLabel'))}</div>
               <pre class="setup-code"><code>${escapeHtml(info.opencode_cli_cmd)}</code></pre>
-              <button type="button" id="copy-opencode-cli-btn" class="btn">複製 CLI 指令</button>
+              <button type="button" id="copy-opencode-cli-btn" class="btn">${escapeHtml(t('copyCliCmdBtn'))}</button>
             </div>
-            <p class="setup-hint">提醒：上方手動 JSON 為 OpenCode 1.x 格式（<code>mcp.agent-room</code>）；若使用 OpenCode 2.x，請改放在 <code>mcp.servers.agent-room</code>。完成後可用 <code>opencode mcp list</code> 驗證。</p>
+            <p class="setup-hint">${t('setupOpencodeNote')}</p>
           </div>
         </details>
       </div>
 
       <div class="modal-actions">
-        <button type="button" id="setup-close-btn" class="btn">關閉</button>
+        <button type="button" id="setup-close-btn" class="btn">${escapeHtml(t('closeBtn'))}</button>
       </div>
     </div>
   `;
 
   const subtitleEl = backdrop.querySelector('#setup-modal-subtitle');
   const setTab = (tab: SetupTab) => {
+    activeSetupTab = tab;
     backdrop.querySelectorAll<HTMLButtonElement>('.setup-tab').forEach((btn) => {
       const active = btn.dataset.tab === tab;
       btn.classList.toggle('active', active);
@@ -452,17 +471,13 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
     });
     if (subtitleEl) {
       if (tab === 'antigravity') {
-        subtitleEl.innerHTML =
-          '以 Plugin 形式一次安裝 MCP 與 Skill，不會修改本機原有的 <code>mcp_config.json</code>。';
+        subtitleEl.innerHTML = t('setupSubtitleAntigravity');
       } else if (tab === 'codex') {
-        subtitleEl.innerHTML =
-          '與 Codex CLI / IDE 共用設定，更新 <code>~/.codex/config.toml</code> 並安裝共用 Skill。';
+        subtitleEl.innerHTML = t('setupSubtitleCodex');
       } else if (tab === 'dsh') {
-        subtitleEl.innerHTML =
-          '透過 <code>@deepseek-ai/dsh-mcp-client</code> 掛載 MCP，並與 Codex 共用 <code>~/.agents/skills/</code>。';
+        subtitleEl.innerHTML = t('setupSubtitleDsh');
       } else {
-        subtitleEl.innerHTML =
-          '透過 <code>opencode.json(c)</code> 掛載 remote MCP，並原生共用 <code>~/.agents/skills/</code>。';
+        subtitleEl.innerHTML = t('setupSubtitleOpencode');
       }
     }
   };
@@ -485,7 +500,10 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
   const close = () => {
     window.removeEventListener('keydown', onKeyDown);
     backdrop.remove();
+    closeSetupModalFn = null;
+    activeSetupInfo = null;
   };
+  closeSetupModalFn = close;
 
   window.addEventListener('keydown', onKeyDown);
   backdrop.addEventListener('click', (e) => {
@@ -497,56 +515,56 @@ function renderSetupModal(info: SetupInfo, initialTab: SetupTab = 'antigravity')
   backdrop.querySelectorAll('.copy-mcp-url-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const ok = await copyText(info.mcp_url);
-      showToast(ok ? '已複製 MCP URL' : '複製失敗，請手動選取複製');
+      showToast(ok ? t('copiedMcpUrlToast') : t('copyFailedSelectToast'));
     });
   });
   backdrop.querySelector('#copy-ps-cmd-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.powershell_cmd);
-    showToast(ok ? '已複製 PowerShell 安裝指令' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedPsCmdToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-bash-cmd-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.bash_cmd);
-    showToast(ok ? '已複製 Bash 安裝指令' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedBashCmdToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-mcp-json-btn')?.addEventListener('click', async () => {
     const ok = await copyText(mcpJsonText);
-    showToast(ok ? '已複製 MCP JSON 設定' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedMcpJsonToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-codex-ps-cmd-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.codex_powershell_cmd);
-    showToast(ok ? '已複製 Codex PowerShell 安裝指令' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedCodexPsCmdToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-codex-toml-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.codex_mcp_toml);
-    showToast(ok ? '已複製 Codex TOML 設定' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedCodexTomlToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-codex-cli-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.codex_cli_cmd);
-    showToast(ok ? '已複製 Codex CLI 指令' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedCodexCliToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-codex-bash-cmd-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.codex_bash_cmd);
-    showToast(ok ? '已複製 Codex Bash 安裝指令' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedCodexBashCmdToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-dsh-prompt-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.dsh_agent_prompt);
-    showToast(ok ? '已複製給 dsh Agent 的安裝提示詞' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedDshPromptToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-dsh-yaml-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.dsh_mcp_yaml);
-    showToast(ok ? '已複製 DeepSeek Harness YAML 設定' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedDshYamlToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-opencode-prompt-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.opencode_agent_prompt);
-    showToast(ok ? '已複製給 OpenCode Agent 的安裝提示詞' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedOpencodePromptToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-opencode-json-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.opencode_mcp_json);
-    showToast(ok ? '已複製 OpenCode JSON 設定' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedOpencodeJsonToast') : t('copyFailedSelectToast'));
   });
   backdrop.querySelector('#copy-opencode-cli-btn')?.addEventListener('click', async () => {
     const ok = await copyText(info.opencode_cli_cmd);
-    showToast(ok ? '已複製 OpenCode CLI 指令' : '複製失敗，請手動選取複製');
+    showToast(ok ? t('copiedOpencodeCliToast') : t('copyFailedSelectToast'));
   });
 
   document.body.appendChild(backdrop);
@@ -557,8 +575,8 @@ async function openSetupModal(): Promise<void> {
     const info = await getSetupInfo();
     renderSetupModal(info);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '無法取得安裝資訊';
-    showToast(`載入安裝設定失敗：${msg}`);
+    const msg = err instanceof Error ? err.message : t('setupLoadErrorFallback');
+    showToast(t('setupLoadErrorToast', { msg }));
   }
 }
 
@@ -577,8 +595,8 @@ function isTouchPrimary(): boolean {
 
 function composerPlaceholder(): string {
   return isTouchPrimary()
-    ? '輸入訊息... 可使用 @ 提及成員'
-    : '輸入訊息... 可使用 @ 提及成員或 @all (Enter 送出，Shift+Enter 換行)';
+    ? t('composerPlaceholderTouch')
+    : t('composerPlaceholderDesktop');
 }
 
 // Drawer open/close has a single source of truth: state.sidebarOpen. setSidebarOpen()
@@ -595,7 +613,7 @@ function applySidebarState(): void {
   if (sidebar) sidebar.classList.toggle('open', open);
   document.querySelectorAll<HTMLButtonElement>('.menu-btn').forEach((btn) => {
     btn.setAttribute('aria-expanded', String(open));
-    btn.setAttribute('aria-label', open ? '關閉房間選單' : '開啟房間選單');
+    btn.setAttribute('aria-label', open ? t('closeSidebarAria') : t('openSidebarAria'));
   });
   let backdrop = document.getElementById('sidebar-backdrop');
   if (open && !backdrop) {
@@ -742,7 +760,7 @@ function renderRoomList(): void {
   const container = document.getElementById('room-list');
   if (!container) return;
   if (state.rooms.length === 0) {
-    container.innerHTML = `<div class="empty-state">目前沒有符合的會議室</div>`;
+    container.innerHTML = `<div class="empty-state">${escapeHtml(t('noRoomsFound'))}</div>`;
     return;
   }
   container.innerHTML = state.rooms
@@ -751,9 +769,9 @@ function renderRoomList(): void {
       <div class="room-item ${r.id === state.selectedRoomId ? 'active' : ''}" data-room-id="${escapeHtml(r.id)}">
         <div class="room-item-title">
           <span>${escapeHtml(r.name)}</span>
-          ${r.archived ? '<span class="badge">已歸檔</span>' : ''}
+          ${r.archived ? `<span class="badge">${escapeHtml(t('archivedBadge'))}</span>` : ''}
         </div>
-        <div class="room-item-topic">${escapeHtml(r.topic || '無主題')}</div>
+        <div class="room-item-topic">${escapeHtml(r.topic || t('noTopicShort'))}</div>
       </div>`
     )
     .join('');
@@ -771,7 +789,7 @@ function renderMembers(): void {
   if (!bar) return;
   const colorMap = buildSenderColorMap();
   bar.innerHTML =
-    `<span style="color:var(--muted)">成員 (${state.members.length}):</span>` +
+    `<span style="color:var(--muted)">${escapeHtml(t('membersLabel', { count: state.members.length }))}</span>` +
     state.members
       .map((m) => {
         const theme = getSenderTheme(m.name, colorMap);
@@ -787,18 +805,18 @@ function renderMainHeader(): void {
   if (!header || !state.activeRoom) return;
   const r = state.activeRoom;
   header.innerHTML = `
-    <button id="menu-btn" class="btn menu-btn" type="button" aria-label="${state.sidebarOpen ? '關閉房間選單' : '開啟房間選單'}" aria-expanded="${state.sidebarOpen}" aria-controls="sidebar">☰</button>
+    <button id="menu-btn" class="btn menu-btn" type="button" aria-label="${escapeHtml(state.sidebarOpen ? t('closeSidebarAria') : t('openSidebarAria'))}" aria-expanded="${state.sidebarOpen}" aria-controls="sidebar">☰</button>
     <div class="room-meta">
       <h2>${escapeHtml(r.name)} <span class="badge">#${escapeHtml(r.id)}</span></h2>
-      <p>${escapeHtml(r.topic || '未設定會議主題')}</p>
+      <p>${escapeHtml(r.topic || t('noTopicLong'))}</p>
     </div>
     <div class="header-actions">
       <div class="identity-box">
-        <span>我的名稱:</span>
-        <input id="human-name-input" class="input identity-input" value="${escapeHtml(state.humanName)}" placeholder="預設 human" />
+        <span>${escapeHtml(t('myNameLabel'))}</span>
+        <input id="human-name-input" class="input identity-input" value="${escapeHtml(state.humanName)}" placeholder="${escapeHtml(t('myNamePlaceholder'))}" />
       </div>
-      <button id="copy-invite-btn" class="btn">複製 Agent 邀請指令</button>
-      <button id="archive-btn" class="btn">${r.archived ? '取消歸檔' : '歸檔房間'}</button>
+      <button id="copy-invite-btn" class="btn">${escapeHtml(t('copyInviteBtn'))}</button>
+      <button id="archive-btn" class="btn">${escapeHtml(r.archived ? t('unarchiveBtn') : t('archiveBtn'))}</button>
     </div>
   `;
 
@@ -808,7 +826,7 @@ function renderMainHeader(): void {
     saveHumanName(next);
     state.humanName = next;
     if (!next) {
-      showToast('已清除名稱，發言時將使用 human');
+      showToast(t('nameClearedToast'));
       return;
     }
     if (state.selectedRoomId) {
@@ -820,19 +838,19 @@ function renderMainHeader(): void {
         state.members.push(joined.member);
         renderMembers();
       }
-      showToast(`已切換名稱為 ${state.humanName}`);
+      showToast(t('nameSwitchedToast', { name: state.humanName }));
     }
   });
 
   document.getElementById('copy-invite-btn')?.addEventListener('click', async () => {
-    const promptText = `加入 agent-room 的「${r.name}」(room_id: ${r.id}) 會議室，以目前專案名稱作為代稱發言並持續監聽等待回覆。`;
+    const promptText = t('invitePrompt', { name: r.name, id: r.id });
     const ok = await copyText(promptText);
-    showToast(ok ? '已複製 Agent 邀請指令' : '複製失敗，請手動複製');
+    showToast(ok ? t('inviteCopiedToast') : t('copyFailedManualToast'));
   });
 
   document.getElementById('archive-btn')?.addEventListener('click', async () => {
     await updateRoom(r.id, { archived: !r.archived });
-    showToast(r.archived ? '已取消歸檔' : '已歸檔房間');
+    showToast(r.archived ? t('unarchivedToast') : t('archivedToast'));
   });
 }
 
@@ -890,7 +908,7 @@ function renderDotRail(colorMap: Map<string, SenderTheme>): void {
     .map((m) => {
       const theme = getSenderTheme(m.sender, colorMap);
       const preview = getPlainPreview(m.content);
-      return `<button type="button" class="dot-item" data-msg-id="${m.id}" data-sender="${escapeHtml(m.sender)}" data-preview="${escapeHtml(preview)}" style="--dot-color:${theme.accent};" aria-label="跳至 #${m.id} ${escapeHtml(m.sender)}"></button>`;
+      return `<button type="button" class="dot-item" data-msg-id="${m.id}" data-sender="${escapeHtml(m.sender)}" data-preview="${escapeHtml(preview)}" style="--dot-color:${theme.accent};" aria-label="${escapeHtml(t('jumpToMessageAria', { id: m.id, sender: m.sender }))}"></button>`;
     })
     .join('');
 
@@ -911,7 +929,7 @@ function renderDotRail(colorMap: Map<string, SenderTheme>): void {
       const sender = dot.dataset.sender || '';
       const preview = dot.dataset.preview || '';
       const dotColor = dot.style.getPropertyValue('--dot-color') || 'var(--accent)';
-      tooltip.innerHTML = `<span class="dot-tooltip-sender" style="color:${dotColor};">${escapeHtml(sender)}</span> <span class="dot-tooltip-id">#${escapeHtml(id)}</span><div class="dot-tooltip-preview">${escapeHtml(preview || '(空白訊息)')}</div>`;
+      tooltip.innerHTML = `<span class="dot-tooltip-sender" style="color:${dotColor};">${escapeHtml(sender)}</span> <span class="dot-tooltip-id">#${escapeHtml(id)}</span><div class="dot-tooltip-preview">${escapeHtml(preview || t('emptyMessagePreview'))}</div>`;
       tooltip.style.display = 'block';
 
       const stage = rail.parentElement;
@@ -935,7 +953,7 @@ function renderMessages(): void {
   const colorMap = buildSenderColorMap();
 
   if (state.messages.length === 0) {
-    list.innerHTML = `<div class="empty-state">尚無訊息，輸入內容或 @某人 開始討論吧！</div>`;
+    list.innerHTML = `<div class="empty-state">${escapeHtml(t('noMessages'))}</div>`;
     renderDotRail(colorMap);
     return;
   }
@@ -946,7 +964,7 @@ function renderMessages(): void {
       const isHuman = humanSet.has(m.sender);
       const isSelf = m.sender === state.humanName;
       const theme = getSenderTheme(m.sender, colorMap);
-      const timeStr = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const timeStr = new Date(m.created_at).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       return `
         <div id="msg-${m.id}" data-msg-id="${m.id}" class="msg ${isSelf ? 'self' : ''}" style="--sender-accent:${theme.accent};--sender-bg:${theme.bg};--sender-border:${theme.border};">
           <div class="msg-head">
@@ -1008,23 +1026,34 @@ function render(): void {
   const app = document.getElementById('app');
   if (!app) return;
 
+  const prevComposerValue =
+    (document.getElementById('composer-input') as HTMLTextAreaElement | null)?.value ?? '';
+  const currentLocale = getLocale();
+  const localeOptionsHtml = LOCALE_OPTIONS.map(
+    (opt) =>
+      `<option value="${opt.value}"${opt.value === currentLocale ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`
+  ).join('');
+
   app.innerHTML = `
     <div class="layout">
       <aside id="sidebar" class="sidebar">
         <div class="sidebar-header">
           <span class="brand">agent-room</span>
-          <button id="new-room-btn" class="btn btn-primary">+ 開新房間</button>
+          <button id="new-room-btn" class="btn btn-primary">${escapeHtml(t('newRoomBtn'))}</button>
         </div>
         <div class="sidebar-controls">
-          <input id="search-input" class="input" placeholder="搜尋房間名稱或主題..." value="${escapeHtml(state.searchQuery)}" />
+          <input id="search-input" class="input" placeholder="${escapeHtml(t('searchPlaceholder'))}" value="${escapeHtml(state.searchQuery)}" />
           <label class="checkbox-row">
             <input id="archived-toggle" type="checkbox" ${state.includeArchived ? 'checked' : ''} />
-            顯示已歸檔房間
+            ${escapeHtml(t('showArchived'))}
           </label>
         </div>
         <div id="room-list" class="room-list"></div>
         <div class="sidebar-footer">
-          <button id="open-setup-btn" class="btn sidebar-setup-btn">安裝 MCP + Skill</button>
+          <button id="open-setup-btn" class="btn sidebar-setup-btn">${escapeHtml(t('openSetupBtn'))}</button>
+          <select id="lang-select" class="input lang-select" aria-label="${escapeHtml(t('languageLabel'))}">
+            ${localeOptionsHtml}
+          </select>
         </div>
       </aside>
       <main class="main">
@@ -1034,24 +1063,24 @@ function render(): void {
             <div id="main-header" class="main-header"></div>
             <div id="members-bar" class="members-bar"></div>
             <div class="messages-stage">
-              <nav id="dot-rail" class="dot-rail" aria-label="訊息快速導覽"></nav>
+              <nav id="dot-rail" class="dot-rail" aria-label="${escapeHtml(t('dotRailAria'))}"></nav>
               <div id="dot-tooltip" class="dot-tooltip" style="display:none;"></div>
               <div id="messages-list" class="messages"></div>
             </div>
             <div class="composer-wrap">
               <div id="mention-autocomplete" class="autocomplete" style="display:none;"></div>
               <div class="composer">
-                <textarea id="composer-input" class="input" rows="2" placeholder="${composerPlaceholder()}"></textarea>
-                <button id="send-btn" class="btn btn-primary">送出</button>
+                <textarea id="composer-input" class="input" rows="2" placeholder="${escapeHtml(composerPlaceholder())}"></textarea>
+                <button id="send-btn" class="btn btn-primary">${escapeHtml(t('sendBtn'))}</button>
               </div>
             </div>
           `
             : `
             <div class="mobile-topbar">
-              <button id="menu-btn" class="btn menu-btn" type="button" aria-label="${state.sidebarOpen ? '關閉房間選單' : '開啟房間選單'}" aria-expanded="${state.sidebarOpen}" aria-controls="sidebar">☰</button>
+              <button id="menu-btn" class="btn menu-btn" type="button" aria-label="${escapeHtml(state.sidebarOpen ? t('closeSidebarAria') : t('openSidebarAria'))}" aria-expanded="${state.sidebarOpen}" aria-controls="sidebar">☰</button>
               <span class="brand">agent-room</span>
             </div>
-            <div class="empty-state">請選擇或建立一個會議室</div>
+            <div class="empty-state">${escapeHtml(t('selectOrCreateRoom'))}</div>
           `
         }
       </main>
@@ -1061,12 +1090,12 @@ function render(): void {
         ? `
         <div id="modal-backdrop" class="modal-backdrop">
           <form id="create-room-form" class="modal">
-            <h3>建立新會議室</h3>
-            <input id="new-room-name" class="input" placeholder="房間名稱 (例: api-sync)" required />
-            <input id="new-room-topic" class="input" placeholder="會議主題 (選填)" />
+            <h3>${escapeHtml(t('createRoomTitle'))}</h3>
+            <input id="new-room-name" class="input" placeholder="${escapeHtml(t('roomNamePlaceholder'))}" required />
+            <input id="new-room-topic" class="input" placeholder="${escapeHtml(t('roomTopicPlaceholder'))}" />
             <div class="modal-actions">
-              <button type="button" id="cancel-modal-btn" class="btn">取消</button>
-              <button type="submit" class="btn btn-primary">建立並進入</button>
+              <button type="button" id="cancel-modal-btn" class="btn">${escapeHtml(t('cancelBtn'))}</button>
+              <button type="submit" class="btn btn-primary">${escapeHtml(t('createAndEnterBtn'))}</button>
             </div>
           </form>
         </div>
@@ -1081,6 +1110,17 @@ function render(): void {
     renderMembers();
     renderMessages();
   }
+
+  document.getElementById('lang-select')?.addEventListener('change', (e) => {
+    const next = (e.target as HTMLSelectElement).value as Locale;
+    setLocale(next);
+    const setupInfo = activeSetupInfo;
+    const setupTab = activeSetupTab;
+    render();
+    if (setupInfo) {
+      renderSetupModal(setupInfo, setupTab);
+    }
+  });
 
   document.getElementById('new-room-btn')?.addEventListener('click', () => {
     setSidebarOpen(false);
@@ -1124,6 +1164,10 @@ function render(): void {
   });
 
   const composer = document.getElementById('composer-input') as HTMLTextAreaElement | null;
+  if (composer && prevComposerValue) {
+    composer.value = prevComposerValue;
+    autoResizeComposer();
+  }
   const doSend = async () => {
     if (!composer || !state.selectedRoomId) return;
     const text = composer.value.trim();

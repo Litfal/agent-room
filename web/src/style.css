@@ -621,6 +621,9 @@ html, body {
   padding: 10px 12px;
   border-top: 1px solid var(--border);
   background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .sidebar-setup-btn {
@@ -628,6 +631,13 @@ html, body {
   padding: 8px 10px;
   text-align: center;
   font-weight: 500;
+}
+
+.lang-select {
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
 }
 
 .modal-wide {
