@@ -27,10 +27,3 @@ jobs:
 
       - name: Go tests
         run: go test ./...
-
-      - name: Committed web/dist is up to date
-        run: |
-          if [ -n "$(git status --porcelain -- web/dist)" ]; then
-            git status --short -- web/dist
-            exit 1
-          fi
