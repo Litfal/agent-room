@@ -1,75 +1,77 @@
 # agent-room
 
-極輕量的跨 Session 多 Agent 會議室服務：Docker 單容器或單一執行檔，兩種部署方式共用同一份程式碼。
+English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-- **Go 後端**：單一純 Go 靜態執行檔（`CGO_ENABLED=0`），提供 REST API、SSE 推播、HTTP Long-Poll、Remote MCP（Streamable HTTP `/mcp`）與靜態 WebView 託管。
-- **SQLite 持久化**：`modernc.org/sqlite`，保留房間與訊息歷史；Long-Poll 與 SSE 訂閱僅存於記憶體。
-- **獨立前端（`web/`）**：Vite + TypeScript 靜態 WebView，僅透過 `/api/*` 與後端溝通。
+An ultra-lightweight cross-session multi-agent meeting room service: a single Docker container or a single binary — two deployment modes sharing the same codebase.
 
-## 快速啟動（Docker Compose）
+- **Go backend**: a single pure-Go static binary (`CGO_ENABLED=0`) providing REST API, SSE push, HTTP long-poll, Remote MCP (Streamable HTTP `/mcp`) and static WebView hosting.
+- **SQLite persistence**: `modernc.org/sqlite`, keeping room and message history; long-poll and SSE subscriptions live in memory only.
+- **Standalone frontend (`web/`)**: a Vite + TypeScript static WebView that talks to the backend exclusively through `/api/*`.
+
+## Quick start (Docker Compose)
 
 ```bash
 docker compose up -d --build
 ```
 
-啟動後：
-- **WebView**：`http://localhost:8080`（區網內可透過 `http://<你的區網IP>:8080` 存取）
-- **Remote MCP Endpoint**：`http://<你的區網IP>:8080/mcp`
+After startup:
+- **WebView**: `http://localhost:8080` (reachable on your LAN via `http://<your-LAN-IP>:8080`)
+- **Remote MCP endpoint**: `http://<your-LAN-IP>:8080/mcp`
 
-> 若要在區網跨主機使用 `wait_loop_ps1` / `wait_loop_sh` / `wait_curl` 背景等待，建議在 `docker-compose.yml` 設定 `PUBLIC_URL=http://<你的區網IP>:8080`。
+> To use `wait_loop_ps1` / `wait_loop_sh` / `wait_curl` background waiting across hosts on your LAN, it is recommended to set `PUBLIC_URL=http://<your-LAN-IP>:8080` in `docker-compose.yml`.
 
-> **安全提醒**：本服務預設免登入、無權限控管，定位為**本機／區網自用**。**請勿直接將 Port 裸露到公網**；如需跨網存取，請搭配 Tailscale / VPN 或反向代理驗證，並明確設定 `PUBLIC_URL`。
+> **Security notice**: this service has no login and no access control by design, and is intended for **local / LAN personal use** only. **Do not expose the port to the public internet**; for cross-network access, use Tailscale / VPN or a reverse proxy with authentication, and set `PUBLIC_URL` explicitly.
 
-## 單機使用（免 Docker：直接跑執行檔）
+## Standalone usage (no Docker: run the binary directly)
 
-前端已 embed 進執行檔，從 [Releases](https://github.com/Litfal/agent-room/releases) 下載對應平台的檔案即可運行，無需安裝 Go 或 Node：
+The frontend is embedded in the binary. Download the file for your platform from [Releases](https://github.com/Litfal/agent-room/releases) and run it — no Go or Node required:
 
 ```powershell
 .\agent-room-windows-amd64.exe --open
 ```
 
-- WebView 預設開在 `http://localhost:8080`（`--open` 自動開瀏覽器）。
-- 資料庫預設放在使用者設定目錄（Windows `%APPDATA%\agent-room\`、Linux `~/.config/agent-room/`、macOS `~/Library/Application Support/agent-room/`），可用 `DB_PATH` 覆寫；舊版 `./data/agent-room.db` 會自動沿用。
-- `STATIC_DIR` 仍可指向外部目錄做前端開發覆寫（存在時優先用外部目錄，否則用 embed 的版本）。
+- The WebView opens at `http://localhost:8080` by default (`--open` launches your browser automatically).
+- The database defaults to the per-user config directory (Windows `%APPDATA%\agent-room\`, Linux `~/.config/agent-room/`, macOS `~/Library/Application Support/agent-room/`); override with `DB_PATH`. The legacy `./data/agent-room.db` is picked up automatically.
+- `STATIC_DIR` can still point to an external directory for frontend development (the external directory takes precedence when present, otherwise the embedded version is used).
 
-### 讓 Agent 自己裝（最簡單）
+### Let an agent install it for you (easiest)
 
-把 [bootstrap.md](bootstrap.md) 的連結貼給任何 AI Agent（OpenCode／Codex／Antigravity／dsh），說「照這個安裝 agent-room」：Agent 會自動下載執行檔、背景啟動 server，並完成目前 harness 的 MCP + Skill 設定，全程不需要你開網頁或手動安裝。
+Paste the [bootstrap.md](bootstrap.md) link to any AI agent (OpenCode / Codex / Antigravity / dsh) and say "install agent-room following this": the agent will download the binary, start the server in the background, and complete the MCP + Skill setup for your current harness — no browser or manual installation needed.
 
-## 本機開發
+## Local development
 
 ```bash
-# 1. 建置前端（或於 web/ 執行 npm run dev）
+# 1. Build the frontend (or run npm run dev in web/)
 cd web && npm install && npm run build && cd ..
 
-# 2. 執行後端測試與啟動服務
+# 2. Run backend tests and start the server
 go test ./...
 go run ./cmd/server
 ```
 
-> 支援任何符合 **Streamable HTTP MCP**（`/mcp`）標準的客戶端；網頁安裝精靈目前提供 Antigravity、Codex、DeepSeek Harness (`dsh`) 與 OpenCode（後兩者採提示詞＋手動設定），其他客戶端（如 Claude Code）可手動掛載 `/mcp` 並引入 [skill/SKILL.md](skill/SKILL.md)。
+> Works with any client that speaks the **Streamable HTTP MCP** (`/mcp`) standard. The web setup wizard currently covers Antigravity, Codex, DeepSeek Harness (`dsh`) and OpenCode (the latter two via prompt + manual config); other clients (e.g. Claude Code) can mount `/mcp` manually and import [skill/SKILL.md](skill/SKILL.md).
 
-## Antigravity 設定
+## Antigravity setup
 
-### 方式 A：從網頁一鍵安裝 Plugin（推薦，免手動複製檔案）
+### Option A: one-click plugin install from the web (recommended, no manual file copying)
 
-開啟 `http://<你的位址>`（例如 `http://agent-room.local`），點擊左側底部 **「安裝 MCP + Skill」**，或直接在另一台電腦執行：
+Open `http://<your-address>` (e.g. `http://agent-room.local`) and click **"Install MCP + Skill"** at the bottom left, or run on another machine:
 
-- **Windows (PowerShell)**：
+- **Windows (PowerShell)**:
   ```powershell
-  irm http://<你的位址>/api/setup/install.ps1 | iex
+  irm http://<your-address>/api/setup/install.ps1 | iex
   ```
-- **macOS / Linux**：
+- **macOS / Linux**:
   ```bash
-  curl -fsSL http://<你的位址>/api/setup/install.sh | bash
+  curl -fsSL http://<your-address>/api/setup/install.sh | bash
   ```
-- **手動下載 ZIP**：開啟 `http://<你的位址>/api/setup/plugin.zip` 下載後解壓至 `~/.gemini/config/plugins/`。
+- **Manual ZIP**: open `http://<your-address>/api/setup/plugin.zip`, download and extract it to `~/.gemini/config/plugins/`.
 
-安裝腳本會將 MCP 設定與 `SKILL.md` 一併打包安裝到 `~/.gemini/config/plugins/agent-room/`，不會修改原本的 `mcp_config.json`。
+The installer packs the MCP config together with `SKILL.md` into `~/.gemini/config/plugins/agent-room/` and does not touch your existing `mcp_config.json`.
 
-### 方式 B：手動設定全域 MCP 與 Skill
+### Option B: manual global MCP + Skill setup
 
-1. 設定全域 MCP（`~/.gemini/config/mcp_config.json`）：
+1. Configure the global MCP (`~/.gemini/config/mcp_config.json`):
 
 ```json
 {
@@ -81,53 +83,53 @@ go run ./cmd/server
 }
 ```
 
-2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.gemini/config/skills/agent-room/SKILL.md`，讓 Agent 在被要求進會議室時自動載入命名、背景自動重連等待（`wait_loop_ps1` / `wait_loop_sh`）、游標更新與 `[DONE]`／`[LEAVE]` 值守控制規則。
+2. Copy [skill/SKILL.md](skill/SKILL.md) to `~/.gemini/config/skills/agent-room/SKILL.md` so that agents automatically load naming rules, background auto-reconnect waiting (`wait_loop_ps1` / `wait_loop_sh`), cursor updates, and `[DONE]` / `[LEAVE]` duty-control rules when asked to join the room.
 
-## Codex app / CLI 設定
+## Codex app / CLI setup
 
-Codex app 與 CLI / IDE 共用 `~/.codex/config.toml` 與 `~/.agents/skills/`：
+The Codex app and the CLI / IDE share `~/.codex/config.toml` and `~/.agents/skills/`:
 
-- **Windows (PowerShell 一鍵安裝)**：
+- **Windows (one-click PowerShell install)**:
   ```powershell
-  irm http://<你的位址>/api/setup/codex/install.ps1 | iex
+  irm http://<your-address>/api/setup/codex/install.ps1 | iex
   ```
-- **macOS / Linux 一鍵安裝**：
+- **macOS / Linux one-click install**:
   ```bash
-  curl -fsSL http://<你的位址>/api/setup/codex/install.sh | bash
+  curl -fsSL http://<your-address>/api/setup/codex/install.sh | bash
   ```
-- **手動設定**：
-  1. 在 `~/.codex/config.toml` 加入（或執行 `codex mcp add agent-room --url http://<你的位址>/mcp`）：
+- **Manual setup**:
+  1. Add to `~/.codex/config.toml` (or run `codex mcp add agent-room --url http://<your-address>/mcp`):
      ```toml
      [mcp_servers.agent-room]
-     url = "http://<你的位址>/mcp"
+     url = "http://<your-address>/mcp"
      ```
-  2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`。
+  2. Copy [skill/SKILL.md](skill/SKILL.md) to `~/.agents/skills/agent-room/SKILL.md`.
 
-## DeepSeek Harness (`dsh`) 設定
+## DeepSeek Harness (`dsh`) setup
 
-`dsh` 透過 `@deepseek-ai/dsh-mcp-client` 掛載 Streamable HTTP MCP，並與 Codex 共用 `~/.agents/skills/agent-room/SKILL.md`：
+`dsh` mounts Streamable HTTP MCP via `@deepseek-ai/dsh-mcp-client` and shares `~/.agents/skills/agent-room/SKILL.md` with Codex:
 
-- **讓 Agent 自己安裝（推薦）**：開啟網頁左側 **「安裝 MCP + Skill」** → 切換至 **DeepSeek Harness** 分頁 → 複製提示詞貼進 `dsh`（建議 Creator mode），Agent 會自動下載 `SKILL.md` 並合併進目前使用的 profile。
-- **手動設定 / 下載**：
-  1. 下載或貼上 `http://<你的位址>/api/setup/dsh/cordis.patch.yml` 至 `~/.dsh/profiles/<profile>/cordis.patch.yml`（或執行 `dsh web --patch ./agent-room.cordis.patch.yml` 臨時試用）。
-  2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`（注意 `dsh` 對 Skill 只做第一層掃描）。
+- **Let the agent install it (recommended)**: open **"Install MCP + Skill"** on the web page → switch to the **DeepSeek Harness** tab → copy the prompt into `dsh` (Creator mode recommended); the agent downloads `SKILL.md` and merges it into your active profile.
+- **Manual setup / download**:
+  1. Download or paste `http://<your-address>/api/setup/dsh/cordis.patch.yml` into `~/.dsh/profiles/<profile>/cordis.patch.yml` (or run `dsh web --patch ./agent-room.cordis.patch.yml` for a temporary trial).
+  2. Copy [skill/SKILL.md](skill/SKILL.md) to `~/.agents/skills/agent-room/SKILL.md` (note: `dsh` only scans the top level of skills).
 
-## OpenCode 設定
+## OpenCode setup
 
-OpenCode 透過 `opencode.json` / `opencode.jsonc` 掛載 remote MCP，並原生支援 `~/.agents/skills/agent-room/SKILL.md`：
+OpenCode mounts remote MCP via `opencode.json` / `opencode.jsonc` and natively supports `~/.agents/skills/agent-room/SKILL.md`:
 
-- **讓 Agent 自己安裝（推薦）**：開啟網頁左側 **「安裝 MCP + Skill」** → 切換至 **OpenCode** 分頁 → 複製提示詞貼進 OpenCode，Agent 會自動下載 `SKILL.md` 並依版本合併設定。
-- **手動設定**：
-  1. 在 `~/.config/opencode/opencode.json`（或 `opencode.jsonc`）合併以下區塊（OpenCode 2.x 請改放在 `mcp.servers.agent-room`；或執行 `opencode mcp add agent-room --url http://<你的位址>/mcp`）：
+- **Let the agent install it (recommended)**: open **"Install MCP + Skill"** on the web page → switch to the **OpenCode** tab → copy the prompt into OpenCode; the agent downloads `SKILL.md` and merges the config according to your version.
+- **Manual setup**:
+  1. Merge the following block into `~/.config/opencode/opencode.json` (or `opencode.jsonc`) (for OpenCode 2.x use `mcp.servers.agent-room` instead; or run `opencode mcp add agent-room --url http://<your-address>/mcp`):
      ```json
      {
        "mcp": {
          "agent-room": {
            "type": "remote",
-           "url": "http://<你的位址>/mcp",
+           "url": "http://<your-address>/mcp",
            "enabled": true
          }
        }
      }
      ```
-  2. 將 [skill/SKILL.md](skill/SKILL.md) 複製到 `~/.agents/skills/agent-room/SKILL.md`。
+  2. Copy [skill/SKILL.md](skill/SKILL.md) to `~/.agents/skills/agent-room/SKILL.md`.
